@@ -1,10 +1,23 @@
 import { env } from './config/env.js';
 import app from './app.js';
 import { disconnectDatabase } from './config/database.js';
+import {
+  startDemoSimulator,
+  stopDemoSimulator,
+} from './services/matchSimulator.service.js';
+import { attachMatchWebSocket } from './websocket/matchSocket.js';
 
 const server = app.listen(env.PORT, () => {
   console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);
+
+  if (env.SIMULATOR_ENABLED) {
+    startDemoSimulator(env.SIMULATOR_INTERVAL_MS).catch((error) => {
+      console.error(`[Simulator] Failed to start demo simulator: ${error.message}`);
+    });
+  }
 });
+
+const wsServer = attachMatchWebSocket(server);
 
 let isShuttingDown = false;
 
@@ -21,6 +34,13 @@ async function shutdown(signal, exitCode = 0) {
     process.exit(1);
   }, 10000);
   forceExitTimer.unref();
+
+  try {
+    await stopDemoSimulator();
+    await wsServer.close();
+  } catch (error) {
+    console.error('Error during shutdown cleanup:', error.message);
+  }
 
   server.close(async () => {
     try {

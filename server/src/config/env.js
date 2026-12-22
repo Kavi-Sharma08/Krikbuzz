@@ -17,6 +17,16 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   CORS_ORIGIN: z.string().default('*'),
+  SIMULATOR_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => {
+      if (val !== undefined) {
+        return val === 'true';
+      }
+      return (process.env.NODE_ENV || 'development') === 'development';
+    }),
+  SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(50).default(3000),
 });
 
 const parsed = envSchema.safeParse(process.env);

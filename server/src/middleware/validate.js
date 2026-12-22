@@ -12,7 +12,11 @@ export function validate(schema, target = 'body') {
       return next(new AppError('Validation failed', 400, 'VALIDATION_ERROR', details));
     }
 
-    req[target] = result.data;
+    if (target === 'query') {
+      req.validatedQuery = result.data;
+    } else {
+      req[target] = result.data;
+    }
     return next();
   };
 }
