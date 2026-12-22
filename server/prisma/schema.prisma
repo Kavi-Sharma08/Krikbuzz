@@ -19,18 +19,26 @@ enum MatchStatus {
   COMPLETED
 }
 
-enum ExtraType {
-  WIDE
-  NO_BALL
-  BYE
-  LEG_BYE
-  PENALTY
+enum DismissalType {
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+  RETIRED_OUT
+  OBSTRUCTING_THE_FIELD
 }
 
 enum PredictionBucket {
   ZERO_TO_FIVE @map("0_5")
   SIX_TO_TEN   @map("6_10")
   ELEVEN_PLUS  @map("11_PLUS")
+}
+
+enum PredictionStatus {
+  PENDING
+  SETTLED
 }
 
 enum ModerationStatus {
@@ -69,6 +77,7 @@ model Match {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   innings        Innings[]
+  ballEvents     BallEvent[]
   chatMessages   ChatMessage[]
 
   @@index([status])
@@ -90,26 +99,31 @@ model Innings {
   predictions   Prediction[]
 
   @@unique([matchId, inningsNumber])
+  @@unique([id, matchId])
 }
 
 model BallEvent {
-  id            String      @id @default(uuid()) @db.Uuid
-  inningsId     String      @db.Uuid
+  id            String         @id @default(uuid()) @db.Uuid
+  matchId       String         @db.Uuid
+  inningsId     String         @db.Uuid
   seq           Int
   overNumber    Int
   ballNumber    Int
-  batterRuns    Int         @default(0)
-  extras        Int         @default(0)
-  totalRuns     Int         @default(0)
-  extraType     ExtraType?
-  isLegal       Boolean     @default(true)
-  isWicket      Boolean     @default(false)
-  dismissalType String?
-  createdAt     DateTime    @default(now())
-  innings       Innings     @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  batterRuns    Int            @default(0)
+  wideRuns      Int            @default(0)
+  noBallRuns    Int            @default(0)
+  byeRuns       Int            @default(0)
+  legByeRuns    Int            @default(0)
+  penaltyRuns   Int            @default(0)
+  totalRuns     Int            @default(0)
+  isLegal       Boolean        @default(true)
+  dismissalType DismissalType?
+  createdAt     DateTime       @default(now())
+  match         Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings       Innings        @relation(fields: [inningsId, matchId], references: [id, matchId], onDelete: Cascade)
   commentary    Commentary?
 
-  @@unique([inningsId, seq])
+  @@unique([matchId, seq])
   @@index([inningsId, overNumber])
 }
 
@@ -119,14 +133,14 @@ model Prediction {
   inningsId  String           @db.Uuid
   overNumber Int
   bucket     PredictionBucket
+  status     PredictionStatus @default(PENDING)
   points     Int              @default(0)
   createdAt  DateTime         @default(now())
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   innings    Innings          @relation(fields: [inningsId], references: [id], onDelete: Cascade)
 
   @@unique([userId, inningsId, overNumber])
-  @@index([inningsId, overNumber])
-  @@index([userId])
+  @@index([inningsId, overNumber, status])
 }
 
 model ChatMessage {
@@ -134,18 +148,18 @@ model ChatMessage {
   userId           String           @db.Uuid
   matchId          String           @db.Uuid
   text             String
-  moderationStatus ModerationStatus @default(APPROVED)
+  moderationStatus ModerationStatus @default(PENDING)
   createdAt        DateTime         @default(now())
   user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   match            Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
-  @@index([matchId, createdAt])
+  @@index([matchId, moderationStatus, createdAt])
 }
 
 model Commentary {
   id          String           @id @default(uuid()) @db.Uuid
   ballEventId String           @unique @db.Uuid
-  text        String
+  text        String?
   status      CommentaryStatus @default(PENDING)
   createdAt   DateTime         @default(now())
   ballEvent   BallEvent        @relation(fields: [ballEventId], references: [id], onDelete: Cascade)
