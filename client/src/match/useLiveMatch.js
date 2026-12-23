@@ -1,0 +1,299 @@
+import { useEffect, useReducer, useRef } from 'react';
+import { useAuth } from '../auth/useAuth.js';
+import { MAX_LEGAL_BALLS_PER_INNINGS, MAX_WICKETS_PER_INNINGS } from '../utils/cricket.js';
+import { INITIAL_MATCH_STATE, matchReducer } from './matchState.js';
+
+const INITIAL_HISTORY_PAGE_SIZE = 30;
+const OLDER_HISTORY_PAGE_SIZE = 30;
+
+export function buildMatchWsUrl(matchId, since) {
+  const explicitWs =
+    typeof import.meta !== 'undefined' ? import.meta.env?.VITE_WS_BASE_URL : undefined;
+  let wsBase = explicitWs;
+
+  if (!wsBase) {
+    const apiBase =
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+      'http://localhost:5000/api';
+    const origin = apiBase.replace(/\/api\/?$/, '');
+    wsBase = origin.replace(/^http/, 'ws');
+  }
+
+  const normalizedBase = wsBase.replace(/\/$/, '');
+  return `${normalizedBase}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+}
+
+export function createLiveMatchController({
+  matchId,
+  api,
+  dispatch,
+  createSocket = (url) => new WebSocket(url),
+  getLastSeq,
+  setLastSeq,
+  baseReconnectMs = 1000,
+  maxReconnectMs = 15000,
+}) {
+  let disposed = false;
+  let socket = null;
+  let reconnectTimer = null;
+  let reconnectAttempts = 0;
+  let processingChain = Promise.resolve();
+  let knownInningsIds = new Set();
+
+  async function syncSnapshot() {
+    const { match } = await api.getMatch(matchId);
+    if (disposed) {
+      return;
+    }
+    knownInningsIds = new Set((match.innings || []).map((inn) => inn.id));
+    dispatch({ type: 'SYNC_MATCH_SNAPSHOT', payload: { match } });
+  }
+
+  async function applyIncomingEvent(event) {
+    if (disposed || !event || typeof event.seq !== 'number') {
+      return;
+    }
+
+    const currentSeq = getLastSeq();
+    if (event.seq <= currentSeq) {
+      return;
+    }
+
+    if (event.seq > currentSeq + 1) {
+      const recovered = await api.getAllMatchBallsSince(matchId, currentSeq);
+      if (disposed) {
+        return;
+      }
+      if (recovered.length > 0) {
+        dispatch({ type: 'APPLY_BALL_BATCH', payload: recovered });
+        const maxRecovered = recovered[recovered.length - 1].seq;
+        if (maxRecovered > getLastSeq()) {
+          setLastSeq(maxRecovered);
+        }
+      }
+    }
+
+    if (event.seq > getLastSeq()) {
+      dispatch({ type: 'APPLY_BALL_EVENT', payload: event });
+      setLastSeq(event.seq);
+    }
+
+    if (!knownInningsIds.has(event.inningsId)) {
+      await syncSnapshot();
+    } else if (
+      event.isLegal &&
+      event.overNumber * 6 + event.ballNumber >= MAX_LEGAL_BALLS_PER_INNINGS
+    ) {
+      await syncSnapshot();
+    } else if (event.dismissalType && MAX_WICKETS_PER_INNINGS > 0) {
+      // Snapshot sync is lightweight and keeps COMPLETED status accurate on 10th wicket.
+      await syncSnapshot();
+    }
+  }
+
+  function scheduleReconnect() {
+    if (disposed || reconnectTimer) {
+      return;
+    }
+
+    const delay = Math.min(baseReconnectMs * 2 ** reconnectAttempts, maxReconnectMs);
+    reconnectAttempts += 1;
+    dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'reconnecting' });
+
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!disposed) {
+        connectSocket();
+      }
+    }, delay);
+  }
+
+  function connectSocket() {
+    if (disposed) {
+      return;
+    }
+
+    dispatch({
+      type: 'SET_CONNECTION_STATUS',
+      payload: reconnectAttempts > 0 ? 'reconnecting' : 'connecting',
+    });
+
+    const url = buildMatchWsUrl(matchId, getLastSeq());
+    const ws = createSocket(url);
+    socket = ws;
+
+    ws.onopen = () => {
+      if (disposed) {
+        ws.close();
+        return;
+      }
+      reconnectAttempts = 0;
+      dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'live' });
+    };
+
+    ws.onmessage = (messageEvent) => {
+      if (disposed) {
+        return;
+      }
+      let payload;
+      try {
+        payload = JSON.parse(messageEvent.data);
+      } catch {
+        return;
+      }
+
+      if (payload?.type === 'connected') {
+        dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'live' });
+        return;
+      }
+
+      if (payload?.type === 'ball' && payload.data) {
+        processingChain = processingChain
+          .then(() => applyIncomingEvent(payload.data))
+          .catch(() => {
+            if (!disposed) {
+              dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'reconnecting' });
+            }
+          });
+      }
+    };
+
+    ws.onerror = () => {
+      if (!disposed) {
+        dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'reconnecting' });
+      }
+    };
+
+    ws.onclose = () => {
+      if (socket === ws) {
+        socket = null;
+      }
+      if (!disposed) {
+        scheduleReconnect();
+      }
+    };
+  }
+
+  async function start() {
+    dispatch({ type: 'LOAD_START' });
+    try {
+      const { match } = await api.getMatch(matchId);
+      if (disposed) {
+        return;
+      }
+
+      const initialBefore = (match.lastSeq || 0) + 1;
+      const page = await api.getMatchBallsBefore(matchId, {
+        before: initialBefore,
+        limit: INITIAL_HISTORY_PAGE_SIZE,
+      });
+
+      if (disposed) {
+        return;
+      }
+
+      const balls = page.balls || [];
+      const hasOlderBalls = Boolean(page.pagination?.hasMore);
+
+      knownInningsIds = new Set((match.innings || []).map((inn) => inn.id));
+      const latestSeq =
+        balls.length > 0 ? balls[balls.length - 1].seq : match.lastSeq || 0;
+      setLastSeq(latestSeq);
+
+      dispatch({
+        type: 'LOAD_SUCCESS',
+        payload: { match, balls, hasOlderBalls },
+      });
+
+      connectSocket();
+    } catch (error) {
+      if (!disposed) {
+        dispatch({
+          type: 'LOAD_ERROR',
+          payload: error.message || 'Failed to load match details',
+        });
+      }
+    }
+  }
+
+  function stop() {
+    disposed = true;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      socket.close();
+      socket = null;
+    }
+    dispatch({ type: 'SET_CONNECTION_STATUS', payload: 'offline' });
+  }
+
+  return { start, stop, applyIncomingEvent };
+}
+
+export function useLiveMatch(matchId) {
+  const { api } = useAuth();
+  const [state, dispatch] = useReducer(matchReducer, INITIAL_MATCH_STATE);
+  const lastSeqRef = useRef(0);
+
+  useEffect(() => {
+    lastSeqRef.current = 0;
+    if (!matchId) {
+      dispatch({ type: 'LOAD_ERROR', payload: 'Match ID is missing' });
+      return undefined;
+    }
+
+    const controller = createLiveMatchController({
+      matchId,
+      api,
+      dispatch,
+      getLastSeq: () => lastSeqRef.current,
+      setLastSeq: (seq) => {
+        lastSeqRef.current = seq;
+      },
+    });
+
+    controller.start();
+    return () => controller.stop();
+  }, [matchId, api]);
+
+  async function loadOlderBalls() {
+    if (
+      !matchId ||
+      !state.hasOlderBalls ||
+      state.loadingOlder ||
+      state.earliestLoadedSeq === null
+    ) {
+      return false;
+    }
+
+    dispatch({ type: 'LOAD_OLDER_START' });
+    try {
+      const page = await api.getMatchBallsBefore(matchId, {
+        before: state.earliestLoadedSeq,
+        limit: OLDER_HISTORY_PAGE_SIZE,
+      });
+      dispatch({
+        type: 'PREPEND_OLDER_BALLS',
+        payload: {
+          balls: page.balls || [],
+          hasOlderBalls: Boolean(page.pagination?.hasMore),
+        },
+      });
+      return true;
+    } catch {
+      dispatch({ type: 'LOAD_OLDER_ERROR' });
+      return false;
+    }
+  }
+
+  return {
+    ...state,
+    loadOlderBalls,
+  };
+}

@@ -62,6 +62,31 @@ export function createApiClient({
         skipAuthReset: true,
       }),
     getMatches: () => request('/matches'),
+    getMatch: (matchId) => request(`/matches/${matchId}`),
+    getMatchBalls: (matchId, { since = 0, limit = 200 } = {}) =>
+      request(`/matches/${matchId}/balls?since=${since}&limit=${limit}`),
+    getMatchBallsBefore: (matchId, { before, limit = 30 } = {}) =>
+      request(`/matches/${matchId}/balls?before=${before}&limit=${limit}`),
+    async getAllMatchBallsSince(matchId, since = 0, limit = 200) {
+      const collected = [];
+      let cursor = since;
+      let hasMore = true;
+
+      while (hasMore) {
+        const page = await request(
+          `/matches/${matchId}/balls?since=${cursor}&limit=${limit}`
+        );
+        const batch = page.balls || [];
+        collected.push(...batch);
+        hasMore = Boolean(page.pagination?.hasMore);
+        if (batch.length === 0) {
+          break;
+        }
+        cursor = page.pagination?.nextSince ?? batch[batch.length - 1].seq;
+      }
+
+      return collected;
+    },
     simulateMatchStep: (matchId) =>
       request(`/matches/${matchId}/simulate`, {
         method: 'POST',

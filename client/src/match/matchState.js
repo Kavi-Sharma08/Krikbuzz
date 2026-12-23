@@ -1,0 +1,186 @@
+import {
+  MAX_LEGAL_BALLS_PER_INNINGS,
+  MAX_WICKETS_PER_INNINGS,
+} from '../utils/cricket.js';
+
+export const INITIAL_MATCH_STATE = {
+  match: null,
+  innings: [],
+  balls: [],
+  lastProcessedSeq: 0,
+  earliestLoadedSeq: null,
+  hasOlderBalls: false,
+  loadingOlder: false,
+  loading: true,
+  error: '',
+  connectionStatus: 'connecting',
+};
+
+function applySingleBall(state, event) {
+  if (!event || typeof event.seq !== 'number') {
+    return state;
+  }
+  if (event.seq <= state.lastProcessedSeq) {
+    return state;
+  }
+
+  const balls = [...state.balls, event];
+  let inningsUpdated = false;
+
+  const innings = state.innings.map((inn) => {
+    if (inn.id !== event.inningsId) {
+      return inn;
+    }
+    inningsUpdated = true;
+    return {
+      ...inn,
+      totalRuns: inn.totalRuns + event.totalRuns,
+      wickets: inn.wickets + (event.dismissalType ? 1 : 0),
+      legalBalls: inn.legalBalls + (event.isLegal ? 1 : 0),
+    };
+  });
+
+  if (!inningsUpdated && state.match) {
+    const nextInningsNumber = state.innings.length + 1;
+    const battingTeam =
+      nextInningsNumber === 1 ? state.match.teamA : state.match.teamB;
+    const bowlingTeam =
+      nextInningsNumber === 1 ? state.match.teamB : state.match.teamA;
+
+    innings.push({
+      id: event.inningsId,
+      inningsNumber: nextInningsNumber,
+      battingTeam,
+      bowlingTeam,
+      totalRuns: event.totalRuns,
+      wickets: event.dismissalType ? 1 : 0,
+      legalBalls: event.isLegal ? 1 : 0,
+    });
+  }
+
+  let match = state.match ? { ...state.match, lastSeq: event.seq } : null;
+  if (match) {
+    const activeInnings = innings.find((inn) => inn.id === event.inningsId);
+    if (activeInnings) {
+      match.currentInnings = activeInnings.inningsNumber;
+      const isComplete =
+        activeInnings.wickets >= MAX_WICKETS_PER_INNINGS ||
+        activeInnings.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS;
+      if (isComplete && activeInnings.inningsNumber === 2) {
+        match.status = 'COMPLETED';
+      }
+    }
+  }
+
+  return {
+    ...state,
+    match,
+    innings,
+    balls,
+    lastProcessedSeq: event.seq,
+  };
+}
+
+export function matchReducer(state, action) {
+  switch (action.type) {
+    case 'LOAD_START':
+      return {
+        ...INITIAL_MATCH_STATE,
+        loading: true,
+        connectionStatus: 'connecting',
+      };
+    case 'LOAD_SUCCESS': {
+      const { match, balls, hasOlderBalls = false } = action.payload;
+      const sortedBalls = [...balls].sort((a, b) => a.seq - b.seq);
+      const lastBallSeq =
+        sortedBalls.length > 0 ? sortedBalls[sortedBalls.length - 1].seq : 0;
+      const earliestSeq = sortedBalls.length > 0 ? sortedBalls[0].seq : null;
+
+      return {
+        ...state,
+        match: {
+          id: match.id,
+          title: match.title,
+          teamA: match.teamA,
+          teamB: match.teamB,
+          status: match.status,
+          currentInnings: match.currentInnings,
+          lastSeq: Math.max(match.lastSeq || 0, lastBallSeq),
+        },
+        innings: match.innings || [],
+        balls: sortedBalls,
+        lastProcessedSeq: lastBallSeq,
+        earliestLoadedSeq: earliestSeq,
+        hasOlderBalls,
+        loadingOlder: false,
+        loading: false,
+        error: '',
+      };
+    }
+    case 'LOAD_OLDER_START':
+      return {
+        ...state,
+        loadingOlder: true,
+      };
+    case 'PREPEND_OLDER_BALLS': {
+      const { balls: olderBalls, hasOlderBalls } = action.payload;
+      const existingSeqs = new Set(state.balls.map((b) => b.seq));
+      const uniqueOlder = olderBalls
+        .filter((b) => !existingSeqs.has(b.seq))
+        .sort((a, b) => a.seq - b.seq);
+      const merged = [...uniqueOlder, ...state.balls];
+      return {
+        ...state,
+        balls: merged,
+        earliestLoadedSeq: merged.length > 0 ? merged[0].seq : state.earliestLoadedSeq,
+        hasOlderBalls,
+        loadingOlder: false,
+      };
+    }
+    case 'LOAD_OLDER_ERROR':
+      return {
+        ...state,
+        loadingOlder: false,
+      };
+    case 'LOAD_ERROR':
+      return {
+        ...state,
+        loading: false,
+        error: action.payload,
+        connectionStatus: 'offline',
+      };
+    case 'SET_CONNECTION_STATUS':
+      return {
+        ...state,
+        connectionStatus: action.payload,
+      };
+    case 'APPLY_BALL_EVENT':
+      return applySingleBall(state, action.payload);
+    case 'APPLY_BALL_BATCH': {
+      const sorted = [...action.payload].sort((a, b) => a.seq - b.seq);
+      let nextState = state;
+      for (const event of sorted) {
+        nextState = applySingleBall(nextState, event);
+      }
+      return nextState;
+    }
+    case 'SYNC_MATCH_SNAPSHOT': {
+      const { match } = action.payload;
+      return {
+        ...state,
+        match: {
+          id: match.id,
+          title: match.title,
+          teamA: match.teamA,
+          teamB: match.teamB,
+          status: match.status,
+          currentInnings: match.currentInnings,
+          lastSeq: Math.max(match.lastSeq || 0, state.lastProcessedSeq),
+        },
+        innings: match.innings || state.innings,
+      };
+    }
+    default:
+      return state;
+  }
+}
