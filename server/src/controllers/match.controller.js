@@ -1,5 +1,9 @@
 import { prisma } from '../config/database.js';
-import { getMatchBallsSince, listMatches } from '../services/match.service.js';
+import {
+  getMatchBallsSince,
+  getMatchById,
+  listMatches,
+} from '../services/match.service.js';
 import { runSimulationStep } from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
@@ -9,10 +13,16 @@ export async function getMatches(req, res) {
   return sendSuccess(res, { matches });
 }
 
+export async function getMatchDetails(req, res) {
+  const { id } = req.params;
+  const match = await getMatchById(id);
+  return sendSuccess(res, { match });
+}
+
 export async function getMatchBalls(req, res) {
   const { id } = req.params;
-  const { since, limit } = req.validatedQuery;
-  const result = await getMatchBallsSince(id, { since, limit });
+  const { since, before, limit } = req.validatedQuery;
+  const result = await getMatchBallsSince(id, { since, before, limit });
   return sendSuccess(res, result);
 }
 

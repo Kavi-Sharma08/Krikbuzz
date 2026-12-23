@@ -151,6 +151,22 @@ describe('REST and WebSocket real-time delivery', () => {
     assert.ok(found);
     assert.equal(found.lastSeq, 50);
 
+    // GET /api/matches/:id returns match snapshot with innings and no ballEvents
+    const resDetail = await fetch(`${baseUrl}/api/matches/${match.id}`);
+    assert.equal(resDetail.status, 200);
+    const bodyDetail = await resDetail.json();
+    assert.equal(bodyDetail.data.match.id, match.id);
+    assert.equal(bodyDetail.data.match.innings.length, 1);
+    assert.equal(bodyDetail.data.match.innings[0].totalRuns, 12);
+    assert.equal(bodyDetail.data.match.innings[0].legalBalls, 6);
+    assert.equal(bodyDetail.data.match.ballEvents, undefined);
+
+    const resDetail404 = await fetch(`${baseUrl}/api/matches/${crypto.randomUUID()}`);
+    assert.equal(resDetail404.status, 404);
+
+    const resDetail400 = await fetch(`${baseUrl}/api/matches/not-a-uuid`);
+    assert.equal(resDetail400.status, 400);
+
     // Test B: GET /api/matches/:id/balls
     const resB = await fetch(`${baseUrl}/api/matches/${match.id}/balls`);
     assert.equal(resB.status, 200);
@@ -170,6 +186,17 @@ describe('REST and WebSocket real-time delivery', () => {
     );
     assert.equal(bodyC.data.pagination.hasMore, false);
     assert.equal(bodyC.data.pagination.nextSince, 50);
+
+    // before=49&limit=2 returns 47, 48 in ascending order with hasMore=true
+    const resBefore = await fetch(`${baseUrl}/api/matches/${match.id}/balls?before=49&limit=2`);
+    assert.equal(resBefore.status, 200);
+    const bodyBefore = await resBefore.json();
+    assert.deepEqual(
+      bodyBefore.data.balls.map((b) => b.seq),
+      [47, 48]
+    );
+    assert.equal(bodyBefore.data.pagination.hasMore, true);
+    assert.equal(bodyBefore.data.pagination.nextBefore, 47);
 
     // Test D: invalid since, invalid UUID, and nonexistent match
     const resBadSince = await fetch(`${baseUrl}/api/matches/${match.id}/balls?since=-1`);
