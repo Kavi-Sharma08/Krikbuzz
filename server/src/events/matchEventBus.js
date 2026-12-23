@@ -11,6 +11,10 @@ function settlementChannel(matchId) {
   return `settled:${matchId}`;
 }
 
+function chatChannel(matchId) {
+  return `chat:${matchId}`;
+}
+
 export function publishBallEvent(ballEvent) {
   if (!ballEvent?.matchId) {
     return;
@@ -35,6 +39,21 @@ export function publishOverSettled(settlement) {
 
 export function subscribeToMatchSettlements(matchId, listener) {
   const channel = settlementChannel(matchId);
+  emitter.on(channel, listener);
+  return () => {
+    emitter.off(channel, listener);
+  };
+}
+
+export function publishChatMessage(message) {
+  if (!message?.matchId) {
+    return;
+  }
+  emitter.emit(chatChannel(message.matchId), message);
+}
+
+export function subscribeToMatchChat(matchId, listener) {
+  const channel = chatChannel(matchId);
   emitter.on(channel, listener);
   return () => {
     emitter.off(channel, listener);

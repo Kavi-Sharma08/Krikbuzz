@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import {
   subscribeToMatchBalls,
+  subscribeToMatchChat,
   subscribeToMatchSettlements,
 } from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
@@ -159,6 +160,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     let processingChain = Promise.resolve();
     let unsubscribe = null;
     let unsubscribeSettlement = null;
+    let unsubscribeChat = null;
 
     const clientEntry = {
       ws,
@@ -176,6 +178,10 @@ export function attachMatchWebSocket(httpServer, options = {}) {
         if (unsubscribeSettlement) {
           unsubscribeSettlement();
           unsubscribeSettlement = null;
+        }
+        if (unsubscribeChat) {
+          unsubscribeChat();
+          unsubscribeChat = null;
         }
         clients.delete(clientEntry);
       },
@@ -278,6 +284,18 @@ export function attachMatchWebSocket(httpServer, options = {}) {
             overNumber: settlement.overNumber,
           },
         });
+      });
+    });
+
+    unsubscribeChat = subscribeToMatchChat(matchId, (message) => {
+      if (state !== 'LIVE') {
+        return;
+      }
+      enqueue(() => {
+        if (state !== 'LIVE') {
+          return;
+        }
+        sendJson(ws, { type: 'chat_message', data: message });
       });
     });
 

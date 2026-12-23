@@ -5,6 +5,7 @@ import {
   createMatchPrediction,
   getLeaderboard,
   getMatchBalls,
+  getMatchChat,
   getMatchDetails,
   getMatches,
   getMatchPredictionContext,
@@ -12,8 +13,10 @@ import {
   getOvers,
   getScorecard,
   getSquad,
+  postMatchChat,
   simulateMatchStep,
 } from '../controllers/match.controller.js';
+import { MAX_CHAT_MESSAGE_LENGTH } from '../services/chat.service.js';
 import { authenticateUser, authorizeRoles } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -60,6 +63,22 @@ const ballsQuerySchema = z.object({
 
 const oversQuerySchema = z.object({
   inningsNumber: optionalPositiveIntQuery,
+});
+
+const chatQuerySchema = z.object({
+  before: z.string().uuid('before must be a valid UUID').optional(),
+  limit: nonNegativeIntQuery(50, 1, 100),
+});
+
+const createChatSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Message text is required')
+    .max(
+      MAX_CHAT_MESSAGE_LENGTH,
+      `Message must not exceed ${MAX_CHAT_MESSAGE_LENGTH} characters`
+    ),
 });
 
 const createPredictionSchema = z
@@ -128,6 +147,22 @@ router.get(
   authorizeRoles('FAN', 'ADMIN'),
   validate(matchIdParamSchema, 'params'),
   getLeaderboard
+);
+router.get(
+  '/:id/chat',
+  authenticateUser,
+  authorizeRoles('FAN', 'ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  validate(chatQuerySchema, 'query'),
+  getMatchChat
+);
+router.post(
+  '/:id/chat',
+  authenticateUser,
+  authorizeRoles('FAN', 'ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  validate(createChatSchema),
+  postMatchChat
 );
 router.get(
   '/:id/balls',

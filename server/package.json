@@ -15,6 +15,7 @@
     "test:auth": "node --test tests/auth.integration.test.js",
     "test:scorecard": "node --test tests/scorecard.integration.test.js",
     "test:predictions": "node --test tests/prediction.integration.test.js",
+    "test:chat": "node --test tests/chat.integration.test.js",
     "admin:promote": "node src/scripts/promoteAdmin.js",
     "prisma:generate": "prisma generate"
   },

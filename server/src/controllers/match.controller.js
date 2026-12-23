@@ -15,6 +15,10 @@ import {
   getUserMatchPredictions,
   submitPrediction,
 } from '../services/prediction.service.js';
+import {
+  getMatchChatMessages,
+  sendChatMessage,
+} from '../services/chat.service.js';
 import { runSimulationStep } from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
@@ -85,6 +89,24 @@ export async function getLeaderboard(req, res) {
   const { id } = req.params;
   const leaderboard = await getMatchLeaderboard(id);
   return sendSuccess(res, leaderboard);
+}
+
+export async function getMatchChat(req, res) {
+  const { id } = req.params;
+  const { before, limit } = req.validatedQuery;
+  const result = await getMatchChatMessages(id, { before, limit });
+  return sendSuccess(res, result);
+}
+
+export async function postMatchChat(req, res) {
+  const { id } = req.params;
+  const { text } = req.body;
+  const message = await sendChatMessage({
+    matchId: id,
+    userId: req.user.id,
+    text,
+  });
+  return sendSuccess(res, { message }, 201);
 }
 
 export async function simulateMatchStep(req, res) {
