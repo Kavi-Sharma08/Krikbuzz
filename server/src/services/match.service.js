@@ -1,24 +1,8 @@
 import { prisma } from '../config/database.js';
 import { AppError } from '../utils/errors.js';
+import { BALL_EVENT_SELECT } from './matchEngine.service.js';
 
-export const BALL_EVENT_SELECT = {
-  id: true,
-  matchId: true,
-  inningsId: true,
-  seq: true,
-  overNumber: true,
-  ballNumber: true,
-  batterRuns: true,
-  wideRuns: true,
-  noBallRuns: true,
-  byeRuns: true,
-  legByeRuns: true,
-  penaltyRuns: true,
-  totalRuns: true,
-  isLegal: true,
-  dismissalType: true,
-  createdAt: true,
-};
+export { BALL_EVENT_SELECT };
 
 export async function listMatches() {
   return prisma.match.findMany({
@@ -56,6 +40,9 @@ export async function getMatchById(matchId) {
           totalRuns: true,
           wickets: true,
           legalBalls: true,
+          currentStrikerId: true,
+          currentNonStrikerId: true,
+          currentBowlerId: true,
         },
       },
     },
