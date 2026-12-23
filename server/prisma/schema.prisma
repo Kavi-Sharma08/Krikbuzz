@@ -13,6 +13,13 @@ enum Role {
   ADMIN
 }
 
+enum PlayerRole {
+  BATTER
+  BOWLER
+  ALL_ROUNDER
+  WICKET_KEEPER
+}
+
 enum MatchStatus {
   UPCOMING
   LIVE
@@ -67,6 +74,47 @@ model User {
   chatMessages ChatMessage[]
 }
 
+model Player {
+  id           String        @id @default(uuid()) @db.Uuid
+  fullName     String
+  country      String?
+  role         PlayerRole
+  battingStyle String?
+  bowlingStyle String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  matchPlayers MatchPlayer[]
+
+  @@index([fullName])
+}
+
+model MatchPlayer {
+  id                 String      @id @default(uuid()) @db.Uuid
+  matchId            String      @db.Uuid
+  playerId           String      @db.Uuid
+  team               String
+  isPlayingXI        Boolean     @default(true)
+  battingOrder       Int?
+  isCaptain          Boolean     @default(false)
+  isWicketKeeper     Boolean     @default(false)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  match              Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player             Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  strikerInnings     Innings[]   @relation("InningsCurrentStriker")
+  nonStrikerInnings  Innings[]   @relation("InningsCurrentNonStriker")
+  bowlerInnings      Innings[]   @relation("InningsCurrentBowler")
+  strikerBalls       BallEvent[] @relation("BallStriker")
+  nonStrikerBalls    BallEvent[] @relation("BallNonStriker")
+  bowlerBalls        BallEvent[] @relation("BallBowler")
+  dismissedBalls     BallEvent[] @relation("BallDismissedPlayer")
+  fielderBalls       BallEvent[] @relation("BallFielder")
+
+  @@unique([matchId, playerId])
+  @@unique([id, matchId])
+  @@index([matchId, team, battingOrder])
+}
+
 model Match {
   id             String        @id @default(uuid()) @db.Uuid
   title          String
@@ -78,6 +126,7 @@ model Match {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   innings        Innings[]
+  matchPlayers   MatchPlayer[]
   ballEvents     BallEvent[]
   chatMessages   ChatMessage[]
 
@@ -85,47 +134,65 @@ model Match {
 }
 
 model Innings {
-  id            String       @id @default(uuid()) @db.Uuid
-  matchId       String       @db.Uuid
-  inningsNumber Int
-  battingTeam   String
-  bowlingTeam   String
-  totalRuns     Int          @default(0)
-  wickets       Int          @default(0)
-  legalBalls    Int          @default(0)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  match         Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  ballEvents    BallEvent[]
-  predictions   Prediction[]
+  id                  String       @id @default(uuid()) @db.Uuid
+  matchId             String       @db.Uuid
+  inningsNumber       Int
+  battingTeam         String
+  bowlingTeam         String
+  totalRuns           Int          @default(0)
+  wickets             Int          @default(0)
+  legalBalls          Int          @default(0)
+  currentStrikerId    String?      @db.Uuid
+  currentNonStrikerId String?      @db.Uuid
+  currentBowlerId     String?      @db.Uuid
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  match               Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  currentStriker      MatchPlayer? @relation("InningsCurrentStriker", fields: [currentStrikerId], references: [id], onDelete: SetNull)
+  currentNonStriker   MatchPlayer? @relation("InningsCurrentNonStriker", fields: [currentNonStrikerId], references: [id], onDelete: SetNull)
+  currentBowler       MatchPlayer? @relation("InningsCurrentBowler", fields: [currentBowlerId], references: [id], onDelete: SetNull)
+  ballEvents          BallEvent[]
+  predictions         Prediction[]
 
   @@unique([matchId, inningsNumber])
   @@unique([id, matchId])
 }
 
 model BallEvent {
-  id            String         @id @default(uuid()) @db.Uuid
-  matchId       String         @db.Uuid
-  inningsId     String         @db.Uuid
-  seq           Int
-  overNumber    Int
-  ballNumber    Int
-  batterRuns    Int            @default(0)
-  wideRuns      Int            @default(0)
-  noBallRuns    Int            @default(0)
-  byeRuns       Int            @default(0)
-  legByeRuns    Int            @default(0)
-  penaltyRuns   Int            @default(0)
-  totalRuns     Int            @default(0)
-  isLegal       Boolean        @default(true)
-  dismissalType DismissalType?
-  createdAt     DateTime       @default(now())
-  match         Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  innings       Innings        @relation(fields: [inningsId, matchId], references: [id, matchId], onDelete: Cascade)
-  commentary    Commentary?
+  id                String         @id @default(uuid()) @db.Uuid
+  matchId           String         @db.Uuid
+  inningsId         String         @db.Uuid
+  seq               Int
+  overNumber        Int
+  ballNumber        Int
+  batterRuns        Int            @default(0)
+  wideRuns          Int            @default(0)
+  noBallRuns        Int            @default(0)
+  byeRuns           Int            @default(0)
+  legByeRuns        Int            @default(0)
+  penaltyRuns       Int            @default(0)
+  totalRuns         Int            @default(0)
+  isLegal           Boolean        @default(true)
+  dismissalType     DismissalType?
+  strikerId         String?        @db.Uuid
+  nonStrikerId      String?        @db.Uuid
+  bowlerId          String?        @db.Uuid
+  dismissedPlayerId String?        @db.Uuid
+  fielderId         String?        @db.Uuid
+  createdAt         DateTime       @default(now())
+  match             Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings           Innings        @relation(fields: [inningsId, matchId], references: [id, matchId], onDelete: Cascade)
+  striker           MatchPlayer?   @relation("BallStriker", fields: [strikerId], references: [id], onDelete: SetNull)
+  nonStriker        MatchPlayer?   @relation("BallNonStriker", fields: [nonStrikerId], references: [id], onDelete: SetNull)
+  bowler            MatchPlayer?   @relation("BallBowler", fields: [bowlerId], references: [id], onDelete: SetNull)
+  dismissedPlayer   MatchPlayer?   @relation("BallDismissedPlayer", fields: [dismissedPlayerId], references: [id], onDelete: SetNull)
+  fielder           MatchPlayer?   @relation("BallFielder", fields: [fielderId], references: [id], onDelete: SetNull)
+  commentary        Commentary?
 
   @@unique([matchId, seq])
   @@index([inningsId, overNumber])
+  @@index([inningsId, strikerId])
+  @@index([inningsId, bowlerId])
 }
 
 model Prediction {
