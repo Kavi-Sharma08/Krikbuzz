@@ -14,9 +14,14 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   DATABASE_URL: postgresUrl,
   DIRECT_URL: postgresUrl,
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
-  JWT_EXPIRES_IN: z.string().min(1).default('7d'),
-  CORS_ORIGIN: z.string().default('*'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_ISSUER: z.string().min(1).default('krikbuzz-live'),
+  JWT_AUDIENCE: z.string().min(1).default('krikbuzz-client'),
+  JWT_ACCESS_TOKEN_EXPIRES_IN: z.string().min(1).default('15m'),
+  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  SIGNUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   SIMULATOR_ENABLED: z
     .enum(['true', 'false'])
     .optional()
@@ -26,7 +31,11 @@ const envSchema = z.object({
       }
       return (process.env.NODE_ENV || 'development') === 'development';
     }),
-  SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(50).default(3000),
+  SIMULATOR_INTERVAL_MS: z.coerce
+    .number()
+    .int('SIMULATOR_INTERVAL_MS must be an integer')
+    .positive('SIMULATOR_INTERVAL_MS must be a positive integer')
+    .default(3000),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -40,7 +49,12 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+const corsOrigins = parsed.data.CORS_ORIGIN.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const env = Object.freeze({
   ...parsed.data,
+  corsOrigins,
   isProduction: parsed.data.NODE_ENV === 'production',
 });

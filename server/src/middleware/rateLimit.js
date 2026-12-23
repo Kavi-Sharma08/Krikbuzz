@@ -1,0 +1,40 @@
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { env } from '../config/env.js';
+
+function rateLimitHandler(req, res) {
+  return res.status(429).json({
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many requests, please try again later',
+    },
+  });
+}
+
+export function createLoginRateLimiter(max = env.LOGIN_RATE_LIMIT_MAX) {
+  return rateLimit({
+    windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const email =
+        typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      return `${ipKeyGenerator(req.ip)}:${email}`;
+    },
+    handler: rateLimitHandler,
+  });
+}
+
+export function createSignupRateLimiter(max = env.SIGNUP_RATE_LIMIT_MAX) {
+  return rateLimit({
+    windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: rateLimitHandler,
+  });
+}
+
+export const loginRateLimiter = createLoginRateLimiter();
+export const signupRateLimiter = createSignupRateLimiter();

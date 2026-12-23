@@ -11,6 +11,9 @@
     "test:engine": "node --test tests/matchEngine.integration.test.js",
     "test:simulator": "node --test tests/matchSimulator.integration.test.js",
     "test:realtime": "node --test tests/realtime.integration.test.js",
+    "test:startup": "node --test tests/simulatorStartup.test.js",
+    "test:auth": "node --test tests/auth.integration.test.js",
+    "admin:promote": "node src/scripts/promoteAdmin.js",
     "prisma:generate": "prisma generate"
   },
   "keywords": [],
@@ -23,6 +26,8 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
