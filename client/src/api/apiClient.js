@@ -63,6 +63,14 @@ export function createApiClient({
       }),
     getMatches: () => request('/matches'),
     getMatch: (matchId) => request(`/matches/${matchId}`),
+    getMatchScorecard: (matchId) => request(`/matches/${matchId}/scorecard`),
+    getMyPredictions: (matchId) => request(`/matches/${matchId}/predictions`),
+    submitPrediction: (matchId, body) =>
+      request(`/matches/${matchId}/predictions`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    getMatchLeaderboard: (matchId) => request(`/matches/${matchId}/leaderboard`),
     getMatchBalls: (matchId, { since = 0, limit = 200 } = {}) =>
       request(`/matches/${matchId}/balls?since=${since}&limit=${limit}`),
     getMatchBallsBefore: (matchId, { before, limit = 30 } = {}) =>

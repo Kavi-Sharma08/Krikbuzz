@@ -40,6 +40,20 @@ export function createLiveMatchController({
   let processingChain = Promise.resolve();
   let knownInningsIds = new Set();
 
+  async function refreshScorecard() {
+    if (!api.getMatchScorecard) {
+      return;
+    }
+    try {
+      const scorecard = await api.getMatchScorecard(matchId);
+      if (!disposed) {
+        dispatch({ type: 'SET_SCORECARD', payload: scorecard });
+      }
+    } catch {
+      // Keep existing scorecard if background refresh fails; live score still updates.
+    }
+  }
+
   async function syncSnapshot() {
     const { match } = await api.getMatch(matchId);
     if (disposed) {
@@ -59,7 +73,9 @@ export function createLiveMatchController({
       return;
     }
 
+    let hadGap = false;
     if (event.seq > currentSeq + 1) {
+      hadGap = true;
       const recovered = await api.getAllMatchBallsSince(matchId, currentSeq);
       if (disposed) {
         return;
@@ -78,16 +94,22 @@ export function createLiveMatchController({
       setLastSeq(event.seq);
     }
 
-    if (!knownInningsIds.has(event.inningsId)) {
-      await syncSnapshot();
-    } else if (
-      event.isLegal &&
-      event.overNumber * 6 + event.ballNumber >= MAX_LEGAL_BALLS_PER_INNINGS
+    const isNewInnings = !knownInningsIds.has(event.inningsId);
+    const isOverComplete = event.isLegal && event.ballNumber === 6;
+    const isWicket = Boolean(event.dismissalType);
+
+    if (
+      isNewInnings ||
+      (event.isLegal &&
+        event.overNumber * 6 + event.ballNumber >= MAX_LEGAL_BALLS_PER_INNINGS) ||
+      (isWicket && MAX_WICKETS_PER_INNINGS > 0)
     ) {
       await syncSnapshot();
-    } else if (event.dismissalType && MAX_WICKETS_PER_INNINGS > 0) {
-      // Snapshot sync is lightweight and keeps COMPLETED status accurate on 10th wicket.
-      await syncSnapshot();
+    }
+
+    // Refresh full scorecard only on structural changes rather than every ball.
+    if (hadGap || isNewInnings || isWicket || isOverComplete) {
+      await refreshScorecard();
     }
   }
 
@@ -147,6 +169,11 @@ export function createLiveMatchController({
         return;
       }
 
+      if (payload?.type === 'over_settled' || payload?.type === 'leaderboard_updated') {
+        dispatch({ type: 'OVER_SETTLED', payload: payload.data });
+        return;
+      }
+
       if (payload?.type === 'ball' && payload.data) {
         processingChain = processingChain
           .then(() => applyIncomingEvent(payload.data))
@@ -177,7 +204,10 @@ export function createLiveMatchController({
   async function start() {
     dispatch({ type: 'LOAD_START' });
     try {
-      const { match } = await api.getMatch(matchId);
+      const [{ match }, scorecard] = await Promise.all([
+        api.getMatch(matchId),
+        api.getMatchScorecard ? api.getMatchScorecard(matchId).catch(() => null) : Promise.resolve(null),
+      ]);
       if (disposed) {
         return;
       }
@@ -202,7 +232,7 @@ export function createLiveMatchController({
 
       dispatch({
         type: 'LOAD_SUCCESS',
-        payload: { match, balls, hasOlderBalls },
+        payload: { match, balls, hasOlderBalls, scorecard },
       });
 
       connectSocket();

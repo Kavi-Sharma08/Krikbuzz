@@ -1,4 +1,5 @@
 import {
+  formatOvers,
   MAX_LEGAL_BALLS_PER_INNINGS,
   MAX_WICKETS_PER_INNINGS,
 } from '../utils/cricket.js';
@@ -6,6 +7,7 @@ import {
 export const INITIAL_MATCH_STATE = {
   match: null,
   innings: [],
+  scorecardInnings: [],
   balls: [],
   lastProcessedSeq: 0,
   earliestLoadedSeq: null,
@@ -14,7 +16,92 @@ export const INITIAL_MATCH_STATE = {
   loading: true,
   error: '',
   connectionStatus: 'connecting',
+  settlementVersion: 0,
+  lastSettlement: null,
 };
+
+function updateScorecardForBall(scorecardInnings, event) {
+  if (!scorecardInnings || scorecardInnings.length === 0) {
+    return scorecardInnings;
+  }
+
+  return scorecardInnings.map((inn) => {
+    if (inn.id !== event.inningsId) {
+      return inn;
+    }
+
+    const batting = (inn.batting || []).map((row) => {
+      if (row.matchPlayerId !== event.strikerId) {
+        return row;
+      }
+      const runs = row.runs + event.batterRuns;
+      const ballsFaced = row.ballsFaced + (event.wideRuns === 0 ? 1 : 0);
+      const fours = row.fours + (event.batterRuns === 4 ? 1 : 0);
+      const sixes = row.sixes + (event.batterRuns === 6 ? 1 : 0);
+      return {
+        ...row,
+        runs,
+        ballsFaced,
+        fours,
+        sixes,
+        strikeRate:
+          ballsFaced > 0 ? Number(((runs * 100) / ballsFaced).toFixed(2)) : 0,
+        didNotBat: false,
+        notOut: !row.isOut,
+      };
+    });
+
+    const bowlerConceded =
+      event.batterRuns + event.wideRuns + event.noBallRuns;
+    const bowling = (inn.bowling || []).map((row) => {
+      if (row.matchPlayerId !== event.bowlerId) {
+        return row;
+      }
+      const legalBalls = row.legalBalls + (event.isLegal ? 1 : 0);
+      const runsConceded = row.runsConceded + bowlerConceded;
+      return {
+        ...row,
+        legalBalls,
+        overs: formatOvers(legalBalls),
+        runsConceded,
+        wides: row.wides + event.wideRuns,
+        noBalls: row.noBalls + event.noBallRuns,
+        economyRate:
+          legalBalls > 0
+            ? Number(((runsConceded * 6) / legalBalls).toFixed(2))
+            : 0,
+      };
+    });
+
+    const extras = inn.extras
+      ? {
+          wides: inn.extras.wides + event.wideRuns,
+          noBalls: inn.extras.noBalls + event.noBallRuns,
+          byes: inn.extras.byes + event.byeRuns,
+          legByes: inn.extras.legByes + event.legByeRuns,
+          penalties: inn.extras.penalties + event.penaltyRuns,
+          total:
+            inn.extras.total +
+            event.wideRuns +
+            event.noBallRuns +
+            event.byeRuns +
+            event.legByeRuns +
+            event.penaltyRuns,
+        }
+      : inn.extras;
+
+    return {
+      ...inn,
+      totalRuns: inn.totalRuns + event.totalRuns,
+      wickets: inn.wickets + (event.dismissalType ? 1 : 0),
+      legalBalls: inn.legalBalls + (event.isLegal ? 1 : 0),
+      overs: formatOvers(inn.legalBalls + (event.isLegal ? 1 : 0)),
+      batting,
+      bowling,
+      extras,
+    };
+  });
+}
 
 function applySingleBall(state, event) {
   if (!event || typeof event.seq !== 'number') {
@@ -76,6 +163,7 @@ function applySingleBall(state, event) {
     ...state,
     match,
     innings,
+    scorecardInnings: updateScorecardForBall(state.scorecardInnings, event),
     balls,
     lastProcessedSeq: event.seq,
   };
@@ -90,7 +178,7 @@ export function matchReducer(state, action) {
         connectionStatus: 'connecting',
       };
     case 'LOAD_SUCCESS': {
-      const { match, balls, hasOlderBalls = false } = action.payload;
+      const { match, balls, hasOlderBalls = false, scorecard = null } = action.payload;
       const sortedBalls = [...balls].sort((a, b) => a.seq - b.seq);
       const lastBallSeq =
         sortedBalls.length > 0 ? sortedBalls[sortedBalls.length - 1].seq : 0;
@@ -108,6 +196,7 @@ export function matchReducer(state, action) {
           lastSeq: Math.max(match.lastSeq || 0, lastBallSeq),
         },
         innings: match.innings || [],
+        scorecardInnings: scorecard?.innings || [],
         balls: sortedBalls,
         lastProcessedSeq: lastBallSeq,
         earliestLoadedSeq: earliestSeq,
@@ -117,6 +206,17 @@ export function matchReducer(state, action) {
         error: '',
       };
     }
+    case 'SET_SCORECARD':
+      return {
+        ...state,
+        scorecardInnings: action.payload?.innings || state.scorecardInnings,
+      };
+    case 'OVER_SETTLED':
+      return {
+        ...state,
+        settlementVersion: state.settlementVersion + 1,
+        lastSettlement: action.payload || state.lastSettlement,
+      };
     case 'LOAD_OLDER_START':
       return {
         ...state,
