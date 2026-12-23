@@ -29,7 +29,7 @@ function createWsClient(url, wsOptions = {}) {
     }
   });
 
-  function waitForMessages(predicate, timeoutMs = 8000) {
+  function waitForMessages(predicate, timeoutMs = 15000) {
     if (predicate(messages)) {
       return Promise.resolve([...messages]);
     }

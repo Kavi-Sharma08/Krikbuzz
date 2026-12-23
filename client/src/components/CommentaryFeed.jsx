@@ -99,30 +99,35 @@ export function CommentaryFeed({
                   </div>
                 </button>
 
-                {expanded && (
-                  <ul className="divide-y-2 divide-[#11150C]/15 bg-white">
-                    {over.balls.map((ball) => (
-                      <li
-                        key={ball.id || ball.seq}
-                        className="flex items-start gap-3 px-4 py-3"
-                      >
-                        <span className="tabular-nums w-11 shrink-0 pt-1 font-mono text-xs font-extrabold text-[#11150C]">
-                          {ball.overNumber}.{ball.ballNumber}
-                        </span>
-                        <DeliveryBadge ball={ball} size="md" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-[#11150C]">
-                            {describeBallEvent(ball)}
-                          </p>
-                          <p className="mt-0.5 text-xs font-medium text-[#11150C]/60">
-                            Seq #{ball.seq}
-                            {!ball.isLegal ? ' · Extra delivery' : ''}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {expanded &&
+                  (over.balls.length === 0 ? (
+                    <p className="bg-white px-4 py-3 text-sm font-medium text-[#11150C]/70">
+                      No deliveries available for this over.
+                    </p>
+                  ) : (
+                    <ul className="divide-y-2 divide-[#11150C]/15 bg-white">
+                      {over.balls.map((ball) => (
+                        <li
+                          key={ball.id || ball.seq}
+                          className="flex items-start gap-3 px-4 py-3"
+                        >
+                          <span className="tabular-nums w-11 shrink-0 pt-1 font-mono text-xs font-extrabold text-[#11150C]">
+                            {ball.overNumber}.{ball.ballNumber}
+                          </span>
+                          <DeliveryBadge ball={ball} size="md" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-[#11150C]">
+                              {describeBallEvent(ball)}
+                            </p>
+                            <p className="mt-0.5 text-xs font-medium text-[#11150C]/60">
+                              Seq #{ball.seq}
+                              {!ball.isLegal ? ' · Extra delivery' : ''}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ))}
               </div>
             );
           })}

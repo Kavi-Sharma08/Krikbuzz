@@ -12,6 +12,8 @@ import {
   getDeliveryBadge,
   getRecentOvers,
   groupOversForCommentary,
+  resolveOverExpanded,
+  toggleOverExpansion,
 } from '../src/utils/cricket.js';
 import {
   parseLocation,
@@ -371,5 +373,40 @@ describe('Live Match Centre state, cricket rules, and WebSocket controller', () 
       matchId: 'match-1',
       tab: 'chat',
     });
+  });
+
+  test('commentary over expand/collapse independently toggles older overs when totalOvers > 2', () => {
+    const context = { latestOverNumber: 3, totalOvers: 4 };
+    let overrides = {};
+
+    // Latest over expanded by default; older overs collapsed by default
+    assert.equal(resolveOverExpanded(3, { ...context, overrides }), true);
+    assert.equal(resolveOverExpanded(2, { ...context, overrides }), false);
+    assert.equal(resolveOverExpanded(1, { ...context, overrides }), false);
+    assert.equal(resolveOverExpanded(0, { ...context, overrides }), false);
+
+    // Expanding older over 1 only expands over 1
+    overrides = toggleOverExpansion(overrides, 1, context);
+    assert.equal(resolveOverExpanded(1, { ...context, overrides }), true);
+    assert.equal(resolveOverExpanded(2, { ...context, overrides }), false);
+    assert.equal(resolveOverExpanded(0, { ...context, overrides }), false);
+    assert.equal(resolveOverExpanded(3, { ...context, overrides }), true);
+
+    // Expanding older over 0 keeps over 1 expanded
+    overrides = toggleOverExpansion(overrides, 0, context);
+    assert.equal(resolveOverExpanded(0, { ...context, overrides }), true);
+    assert.equal(resolveOverExpanded(1, { ...context, overrides }), true);
+
+    // Collapsing over 1 does not affect over 0 or latest over 3
+    overrides = toggleOverExpansion(overrides, 1, context);
+    assert.equal(resolveOverExpanded(1, { ...context, overrides }), false);
+    assert.equal(resolveOverExpanded(0, { ...context, overrides }), true);
+    assert.equal(resolveOverExpanded(3, { ...context, overrides }), true);
+
+    // Collapsing and re-expanding latest over 3 works as expected
+    overrides = toggleOverExpansion(overrides, 3, context);
+    assert.equal(resolveOverExpanded(3, { ...context, overrides }), false);
+    overrides = toggleOverExpansion(overrides, 3, context);
+    assert.equal(resolveOverExpanded(3, { ...context, overrides }), true);
   });
 });

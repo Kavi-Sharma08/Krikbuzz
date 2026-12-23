@@ -198,3 +198,39 @@ export function groupOversForCommentary(balls) {
     balls: [...over.balls].sort((a, b) => b.seq - a.seq),
   }));
 }
+
+export function isOverExpandedByDefault(
+  overNumber,
+  { latestOverNumber, totalOvers }
+) {
+  if (overNumber === latestOverNumber) {
+    return true;
+  }
+  return totalOvers <= 2;
+}
+
+export function resolveOverExpanded(
+  overNumber,
+  { latestOverNumber, totalOvers, overrides = {} }
+) {
+  if (Object.prototype.hasOwnProperty.call(overrides, overNumber)) {
+    return Boolean(overrides[overNumber]);
+  }
+  return isOverExpandedByDefault(overNumber, { latestOverNumber, totalOvers });
+}
+
+export function toggleOverExpansion(
+  overrides,
+  overNumber,
+  { latestOverNumber, totalOvers }
+) {
+  const currentlyExpanded = resolveOverExpanded(overNumber, {
+    latestOverNumber,
+    totalOvers,
+    overrides,
+  });
+  return {
+    ...overrides,
+    [overNumber]: !currentlyExpanded,
+  };
+}
