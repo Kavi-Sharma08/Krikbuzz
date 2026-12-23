@@ -1,1 +1,75 @@
 @import "tailwindcss";
+
+:root {
+  --kb-bg: #FFF7DB;
+  --kb-ink: #11150C;
+  --kb-green: #1FAE54;
+  --kb-red: #E63946;
+  --kb-yellow: #FFC700;
+  --kb-surface: #FFFFFF;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--kb-bg);
+    color: var(--kb-ink);
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    background-image: radial-gradient(rgba(17, 21, 12, 0.12) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Syne", system-ui, sans-serif;
+  }
+}
+
+.kb-card {
+  background-color: var(--kb-surface);
+  border: 3px solid var(--kb-ink);
+  box-shadow: 6px 6px 0 var(--kb-ink);
+  border-radius: 2px;
+}
+
+.kb-card-sm {
+  background-color: var(--kb-surface);
+  border: 2px solid var(--kb-ink);
+  box-shadow: 4px 4px 0 var(--kb-ink);
+  border-radius: 2px;
+}
+
+.kb-btn {
+  border: 2px solid var(--kb-ink);
+  box-shadow: 3px 3px 0 var(--kb-ink);
+  border-radius: 2px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.kb-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--kb-ink);
+}
+
+.kb-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--kb-ink);
+}
+
+.kb-input {
+  background-color: var(--kb-surface);
+  border: 2px solid var(--kb-ink);
+  border-radius: 2px;
+  color: var(--kb-ink);
+}
+
+.kb-input:focus {
+  outline: 2px solid var(--kb-green);
+  outline-offset: 1px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

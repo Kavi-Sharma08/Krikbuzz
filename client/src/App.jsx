@@ -16,29 +16,39 @@ import {
 function ProfilePage() {
   const { user, refreshUser } = useAuth();
   return (
-    <div className="mx-auto mt-8 max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-      <h1 className="text-xl font-bold text-slate-900">Account Profile</h1>
-      <dl className="mt-4 space-y-2 text-sm">
-        <div>
-          <dt className="text-slate-500">Name</dt>
-          <dd className="font-medium text-slate-900">{user?.name}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Email</dt>
-          <dd className="font-medium text-slate-900">{user?.email}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Role</dt>
-          <dd className="font-medium text-slate-900">{user?.role}</dd>
-        </div>
-      </dl>
-      <button
-        type="button"
-        onClick={refreshUser}
-        className="mt-4 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-      >
-        Refresh Session
-      </button>
+    <div className="mx-auto mt-8 max-w-md px-4">
+      <div className="kb-card p-6">
+        <h1 className="font-display text-xl font-extrabold uppercase">
+          Account Profile
+        </h1>
+        <dl className="mt-4 space-y-3 text-sm">
+          <div className="border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase text-[#11150C]/70">
+              Name
+            </dt>
+            <dd className="font-bold text-[#11150C]">{user?.name}</dd>
+          </div>
+          <div className="border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase text-[#11150C]/70">
+              Email
+            </dt>
+            <dd className="font-bold text-[#11150C]">{user?.email}</dd>
+          </div>
+          <div className="border-2 border-[#11150C] bg-[#FFC700] px-3 py-2">
+            <dt className="text-[11px] font-bold uppercase text-[#11150C]/70">
+              Role
+            </dt>
+            <dd className="font-extrabold text-[#11150C]">{user?.role}</dd>
+          </div>
+        </dl>
+        <button
+          type="button"
+          onClick={refreshUser}
+          className="kb-btn mt-4 bg-white px-3 py-2 text-xs font-extrabold uppercase"
+        >
+          Refresh Session
+        </button>
+      </div>
     </div>
   );
 }
@@ -91,21 +101,27 @@ function AppShell() {
   const { route, matchId, tab } = locationState;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+    <div className="min-h-screen text-[#11150C]">
+      <header className="border-b-[3px] border-[#11150C] bg-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <button
             type="button"
             onClick={() => navigate('matches')}
-            className="text-lg font-bold text-emerald-700"
+            className="flex items-center gap-2 text-left"
           >
-            Krikbuzz Live
+            <span className="border-2 border-[#11150C] bg-[#1FAE54] px-2 py-0.5 font-display text-sm font-extrabold text-white">
+              KB
+            </span>
+            <span className="font-display text-lg font-extrabold tracking-tight text-[#11150C]">
+              KRIKBUZZ LIVE
+            </span>
           </button>
-          <nav className="flex items-center gap-4 text-sm">
+
+          <nav className="flex flex-wrap items-center gap-2 text-xs font-bold sm:gap-3 sm:text-sm">
             <button
               type="button"
               onClick={() => navigate('matches')}
-              className="hover:underline"
+              className="kb-btn bg-[#FFF7DB] px-3 py-1.5"
             >
               Matches
             </button>
@@ -114,7 +130,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => navigate('profile')}
-                  className="hover:underline"
+                  className="kb-btn bg-white px-3 py-1.5"
                 >
                   {user?.name} ({user?.role})
                 </button>
@@ -122,7 +138,7 @@ function AppShell() {
                   <button
                     type="button"
                     onClick={() => navigate('admin')}
-                    className="hover:underline"
+                    className="kb-btn bg-[#FFC700] px-3 py-1.5"
                   >
                     Admin
                   </button>
@@ -130,7 +146,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded bg-slate-100 px-3 py-1 font-medium text-slate-700 hover:bg-slate-200"
+                  className="kb-btn bg-[#11150C] px-3 py-1.5 text-[#FFF7DB]"
                 >
                   Logout
                 </button>
@@ -143,7 +159,7 @@ function AppShell() {
                     setPendingRedirect(null);
                     navigate('login');
                   }}
-                  className="hover:underline"
+                  className="kb-btn bg-white px-3 py-1.5"
                 >
                   Sign In
                 </button>
@@ -153,7 +169,7 @@ function AppShell() {
                     setPendingRedirect(null);
                     navigate('signup');
                   }}
-                  className="rounded bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700"
+                  className="kb-btn bg-[#1FAE54] px-3 py-1.5 text-white"
                 >
                   Sign Up
                 </button>
@@ -169,6 +185,7 @@ function AppShell() {
         )}
         {route === 'matchDetail' && (
           <MatchDetailPage
+            key={matchId}
             matchId={matchId}
             initialTab={tab}
             onNavigate={navigate}

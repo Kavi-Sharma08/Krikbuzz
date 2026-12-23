@@ -7,21 +7,32 @@ export function ProtectedRoute({ route, onNavigate, children }) {
   const access = evaluateRouteAccess({ route, status, user });
 
   useEffect(() => {
-    if (!access.allowed && !access.waiting && access.redirectTo && access.redirectTo !== route) {
+    if (
+      !access.allowed &&
+      !access.waiting &&
+      access.redirectTo &&
+      access.redirectTo !== route
+    ) {
       onNavigate(access.redirectTo);
     }
   }, [access.allowed, access.waiting, access.redirectTo, route, onNavigate]);
 
   if (access.waiting) {
-    return <p className="p-6 text-sm text-slate-500">Checking session...</p>;
+    return <p className="p-6 text-sm font-bold">Checking session...</p>;
   }
 
   if (!access.allowed) {
     if (access.reason === 'FORBIDDEN') {
       return (
-        <div className="mx-auto mt-10 max-w-md rounded-lg border border-red-200 bg-red-50 p-6 text-red-800">
-          <h2 className="text-lg font-semibold">Access Denied</h2>
-          <p className="mt-1 text-sm">Administrator privileges are required for this page.</p>
+        <div className="mx-auto mt-10 max-w-md px-4">
+          <div className="kb-card bg-[#E63946] p-6 text-white">
+            <h2 className="font-display text-lg font-extrabold uppercase">
+              Access Denied
+            </h2>
+            <p className="mt-1 text-sm font-medium">
+              Administrator privileges are required for this page.
+            </p>
+          </div>
         </div>
       );
     }

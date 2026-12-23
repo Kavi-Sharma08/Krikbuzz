@@ -10,9 +10,9 @@ const FEATURE_COPY = {
       'Sign in to track your personal prediction history and see where you rank among fans.',
   },
   chat: {
-    title: 'Sign in to join the live fan chat',
+    title: 'Sign in to join fan chat & Ask the Match',
     description:
-      'Sign in or create an account to send messages and react to live deliveries with other fans.',
+      'Sign in or create an account to send live chat messages and ask match questions.',
   },
 };
 
@@ -25,32 +25,34 @@ export function LoginPromptCard({
   const copy = FEATURE_COPY[feature] || FEATURE_COPY.predictions;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
+    <section className="kb-card bg-white p-6 text-center">
       <div className="mx-auto max-w-md space-y-3">
-        <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+        <span className="inline-block border-2 border-[#11150C] bg-[#FFC700] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
           Fan Account Required
         </span>
-        <h2 className="text-lg font-bold text-slate-900">{copy.title}</h2>
-        <p className="text-sm text-slate-600">{copy.description}</p>
+        <h2 className="font-display text-xl font-extrabold text-[#11150C]">
+          {copy.title}
+        </h2>
+        <p className="text-sm font-medium text-[#11150C]/80">{copy.description}</p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={onSignIn}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            className="kb-btn bg-[#1FAE54] px-4 py-2 text-sm font-extrabold text-white"
           >
             Sign In
           </button>
           <button
             type="button"
             onClick={onCreateAccount}
-            className="rounded-lg border border-emerald-600 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+            className="kb-btn bg-[#FFC700] px-4 py-2 text-sm font-extrabold text-[#11150C]"
           >
             Create Account
           </button>
           <button
             type="button"
             onClick={onContinueBrowsing}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            className="kb-btn bg-white px-3 py-2 text-sm font-bold text-[#11150C]"
           >
             Continue Browsing
           </button>

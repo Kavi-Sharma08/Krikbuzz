@@ -28,67 +28,79 @@ export function SignupPage({ onNavigate, onAuthSuccess }) {
   }
 
   return (
-    <div className="mx-auto mt-10 max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-bold text-slate-900">Create a Fan Account</h1>
-      {error && (
-        <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-      )}
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-slate-700">Name</label>
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">Password</label>
-          <input
-            type="password"
-            required
-            minLength={8}
-            maxLength={72}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            At least 8 characters with a letter and a number.
+    <div className="mx-auto mt-10 max-w-md px-4">
+      <div className="kb-card p-6">
+        <h1 className="font-display text-xl font-extrabold uppercase text-[#11150C]">
+          Create a Fan Account
+        </h1>
+        {error && (
+          <p className="mt-3 border-2 border-[#11150C] bg-[#E63946] px-3 py-2 text-sm font-bold text-white">
+            {error}
           </p>
-        </div>
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-        >
-          {submitting ? 'Creating account...' : 'Sign Up'}
-        </button>
-      </form>
-      <p className="mt-4 text-center text-sm text-slate-600">
-        Already registered?{' '}
-        <button
-          type="button"
-          onClick={() => onNavigate('login')}
-          className="font-medium text-emerald-700 hover:underline"
-        >
-          Sign in
-        </button>
-      </p>
+        )}
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+              Name
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={80}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+              Email
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+              Password
+            </label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              maxLength={72}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"
+            />
+            <p className="mt-1 text-xs font-medium text-[#11150C]/70">
+              At least 8 characters with a letter and a number.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="kb-btn w-full bg-[#FFC700] px-4 py-2.5 text-sm font-extrabold uppercase text-[#11150C] disabled:opacity-50"
+          >
+            {submitting ? 'Creating account...' : 'Sign Up'}
+          </button>
+        </form>
+        <p className="mt-4 text-center text-sm font-medium text-[#11150C]/80">
+          Already registered?{' '}
+          <button
+            type="button"
+            onClick={() => onNavigate('login')}
+            className="font-extrabold text-[#11150C] underline"
+          >
+            Sign in
+          </button>
+        </p>
+      </div>
     </div>
   );
 }
