@@ -4,6 +4,17 @@ import {
   getMatchById,
   listMatches,
 } from '../services/match.service.js';
+import {
+  getMatchOversSummary,
+  getMatchScorecard,
+  getMatchSquad,
+} from '../services/scorecard.service.js';
+import {
+  getMatchLeaderboard,
+  getPredictionContext,
+  getUserMatchPredictions,
+  submitPrediction,
+} from '../services/prediction.service.js';
 import { runSimulationStep } from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
@@ -24,6 +35,56 @@ export async function getMatchBalls(req, res) {
   const { since, before, limit } = req.validatedQuery;
   const result = await getMatchBallsSince(id, { since, before, limit });
   return sendSuccess(res, result);
+}
+
+export async function getSquad(req, res) {
+  const { id } = req.params;
+  const squad = await getMatchSquad(id);
+  return sendSuccess(res, squad);
+}
+
+export async function getScorecard(req, res) {
+  const { id } = req.params;
+  const scorecard = await getMatchScorecard(id);
+  return sendSuccess(res, scorecard);
+}
+
+export async function getOvers(req, res) {
+  const { id } = req.params;
+  const { inningsNumber } = req.validatedQuery;
+  const overs = await getMatchOversSummary(id, { inningsNumber });
+  return sendSuccess(res, overs);
+}
+
+export async function getMatchPredictionContext(req, res) {
+  const { id } = req.params;
+  const context = await getPredictionContext(id);
+  return sendSuccess(res, context);
+}
+
+export async function getMyMatchPredictions(req, res) {
+  const { id } = req.params;
+  const data = await getUserMatchPredictions(id, req.user.id);
+  return sendSuccess(res, data);
+}
+
+export async function createMatchPrediction(req, res) {
+  const { id } = req.params;
+  const { inningsId, overNumber, bucket } = req.body;
+  const prediction = await submitPrediction({
+    userId: req.user.id,
+    matchId: id,
+    inningsId,
+    overNumber,
+    bucket,
+  });
+  return sendSuccess(res, { prediction }, 201);
+}
+
+export async function getLeaderboard(req, res) {
+  const { id } = req.params;
+  const leaderboard = await getMatchLeaderboard(id);
+  return sendSuccess(res, leaderboard);
 }
 
 export async function simulateMatchStep(req, res) {

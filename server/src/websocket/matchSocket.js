@@ -1,7 +1,10 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
-import { subscribeToMatchBalls } from '../events/matchEventBus.js';
+import {
+  subscribeToMatchBalls,
+  subscribeToMatchSettlements,
+} from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
 
 const uuidSchema = z.string().uuid();
@@ -24,6 +27,11 @@ function formatBallMessage(event) {
       totalRuns: event.totalRuns,
       isLegal: event.isLegal,
       dismissalType: event.dismissalType,
+      strikerId: event.strikerId ?? null,
+      nonStrikerId: event.nonStrikerId ?? null,
+      bowlerId: event.bowlerId ?? null,
+      dismissedPlayerId: event.dismissedPlayerId ?? null,
+      fielderId: event.fielderId ?? null,
       createdAt:
         event.createdAt instanceof Date
           ? event.createdAt.toISOString()
@@ -150,6 +158,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     const buffer = [];
     let processingChain = Promise.resolve();
     let unsubscribe = null;
+    let unsubscribeSettlement = null;
 
     const clientEntry = {
       ws,
@@ -163,6 +172,10 @@ export function attachMatchWebSocket(httpServer, options = {}) {
         if (unsubscribe) {
           unsubscribe();
           unsubscribe = null;
+        }
+        if (unsubscribeSettlement) {
+          unsubscribeSettlement();
+          unsubscribeSettlement = null;
         }
         clients.delete(clientEntry);
       },
@@ -246,6 +259,26 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       }
 
       enqueue(() => recoverAndDeliver(event));
+    });
+
+    unsubscribeSettlement = subscribeToMatchSettlements(matchId, (settlement) => {
+      if (state !== 'LIVE') {
+        return;
+      }
+      enqueue(() => {
+        if (state !== 'LIVE') {
+          return;
+        }
+        sendJson(ws, { type: 'over_settled', data: settlement });
+        sendJson(ws, {
+          type: 'leaderboard_updated',
+          data: {
+            matchId: settlement.matchId,
+            inningsId: settlement.inningsId,
+            overNumber: settlement.overNumber,
+          },
+        });
+      });
     });
 
     try {

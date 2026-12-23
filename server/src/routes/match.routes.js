@@ -1,9 +1,17 @@
+import { PredictionBucket } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  createMatchPrediction,
+  getLeaderboard,
   getMatchBalls,
   getMatchDetails,
   getMatches,
+  getMatchPredictionContext,
+  getMyMatchPredictions,
+  getOvers,
+  getScorecard,
+  getSquad,
   simulateMatchStep,
 } from '../controllers/match.controller.js';
 import { authenticateUser, authorizeRoles } from '../middleware/auth.js';
@@ -50,8 +58,77 @@ const ballsQuerySchema = z.object({
   limit: nonNegativeIntQuery(100, 1, 500),
 });
 
+const oversQuerySchema = z.object({
+  inningsNumber: optionalPositiveIntQuery,
+});
+
+const createPredictionSchema = z
+  .object({
+    inningsId: z.string().uuid('inningsId must be a valid UUID').optional(),
+    innings: z.string().uuid('innings must be a valid UUID').optional(),
+    overNumber: z.number().int().min(0).max(19).optional(),
+    over: z.number().int().min(0).max(19).optional(),
+    bucket: z.enum(Object.values(PredictionBucket)),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.inningsId && !data.innings) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['inningsId'],
+        message: 'inningsId is required',
+      });
+    }
+    if (data.overNumber === undefined && data.over === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['overNumber'],
+        message: 'overNumber is required',
+      });
+    }
+  })
+  .transform((data) => ({
+    inningsId: data.inningsId ?? data.innings,
+    overNumber: data.overNumber ?? data.over,
+    bucket: data.bucket,
+  }));
+
 router.get('/', getMatches);
 router.get('/:id', validate(matchIdParamSchema, 'params'), getMatchDetails);
+router.get('/:id/squad', validate(matchIdParamSchema, 'params'), getSquad);
+router.get('/:id/scorecard', validate(matchIdParamSchema, 'params'), getScorecard);
+router.get(
+  '/:id/overs',
+  validate(matchIdParamSchema, 'params'),
+  validate(oversQuerySchema, 'query'),
+  getOvers
+);
+router.get(
+  '/:id/predictions/context',
+  validate(matchIdParamSchema, 'params'),
+  getMatchPredictionContext
+);
+router.get(
+  '/:id/predictions',
+  authenticateUser,
+  authorizeRoles('FAN', 'ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  getMyMatchPredictions
+);
+router.post(
+  '/:id/predictions',
+  authenticateUser,
+  authorizeRoles('FAN'),
+  validate(matchIdParamSchema, 'params'),
+  validate(createPredictionSchema),
+  createMatchPrediction
+);
+router.get(
+  '/:id/leaderboard',
+  authenticateUser,
+  authorizeRoles('FAN', 'ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  getLeaderboard
+);
 router.get(
   '/:id/balls',
   validate(matchIdParamSchema, 'params'),

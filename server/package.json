@@ -13,6 +13,8 @@
     "test:realtime": "node --test tests/realtime.integration.test.js",
     "test:startup": "node --test tests/simulatorStartup.test.js",
     "test:auth": "node --test tests/auth.integration.test.js",
+    "test:scorecard": "node --test tests/scorecard.integration.test.js",
+    "test:predictions": "node --test tests/prediction.integration.test.js",
     "admin:promote": "node src/scripts/promoteAdmin.js",
     "prisma:generate": "prisma generate"
   },
