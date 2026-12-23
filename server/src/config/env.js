@@ -36,6 +36,14 @@ const envSchema = z.object({
     .int('SIMULATOR_INTERVAL_MS must be an integer')
     .positive('SIMULATOR_INTERVAL_MS must be a positive integer')
     .default(3000),
+  AI_MODERATION_PROVIDER: z
+    .enum(['none', 'openai', 'gemini', 'groq'])
+    .default('none'),
+  AI_MODERATION_API_KEY: z.string().optional().default(''),
+  AI_MODERATION_MODEL: z.string().optional().default(''),
+  AI_MODERATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  CHAT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(10000),
 });
 
 const parsed = envSchema.safeParse(process.env);
