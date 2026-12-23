@@ -12,8 +12,10 @@ const server = app.listen(env.PORT, () => {
 
   if (env.SIMULATOR_ENABLED) {
     startDemoSimulator(env.SIMULATOR_INTERVAL_MS).catch((error) => {
-      console.error(`[Simulator] Failed to start demo simulator: ${error.message}`);
+      console.error(`[Simulator] Initialization failed: ${error.message}`);
     });
+  } else {
+    console.log('[Simulator] Disabled (SIMULATOR_ENABLED=false)');
   }
 });
 

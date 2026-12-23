@@ -305,9 +305,31 @@ export function createMatchSimulator(matchIdentifier, options = {}) {
 }
 
 let demoSimulator = null;
+let demoStopping = false;
 
-export async function startDemoSimulator(intervalMs = 3000) {
-  await ensureDemoMatch();
+export async function startDemoSimulator(intervalMs = 3000, options = {}) {
+  demoStopping = false;
+  const initDemo = options.ensureDemo ?? ensureDemoMatch;
+  const { match } = await initDemo();
+
+  if (demoStopping) {
+    return null;
+  }
+
+  if (match.status === MatchStatus.COMPLETED) {
+    console.log(
+      `[Simulator] Demo match already completed: match=${match.id}; simulator not started`
+    );
+    return null;
+  }
+
+  if (match.status !== MatchStatus.LIVE) {
+    console.log(
+      `[Simulator] Demo match not live (status=${match.status}): match=${match.id}; simulator not started`
+    );
+    return null;
+  }
+
   if (!demoSimulator) {
     demoSimulator = createMatchSimulator(DEMO_MATCH_KEY, { intervalMs });
   }
@@ -316,8 +338,10 @@ export async function startDemoSimulator(intervalMs = 3000) {
 }
 
 export async function stopDemoSimulator() {
+  demoStopping = true;
   if (!demoSimulator) {
     return;
   }
   await demoSimulator.stop();
+  demoSimulator = null;
 }
