@@ -71,6 +71,18 @@ export function createApiClient({
         body: JSON.stringify(body),
       }),
     getMatchLeaderboard: (matchId) => request(`/matches/${matchId}/leaderboard`),
+    getMatchChat: (matchId, { before = null, limit = 50 } = {}) => {
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (before) {
+        qs.set('before', before);
+      }
+      return request(`/matches/${matchId}/chat?${qs.toString()}`);
+    },
+    sendChatMessage: (matchId, { text }) =>
+      request(`/matches/${matchId}/chat`, {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }),
     getMatchBalls: (matchId, { since = 0, limit = 200 } = {}) =>
       request(`/matches/${matchId}/balls?since=${since}&limit=${limit}`),
     getMatchBallsBefore: (matchId, { before, limit = 30 } = {}) =>

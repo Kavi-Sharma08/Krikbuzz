@@ -174,6 +174,11 @@ export function createLiveMatchController({
         return;
       }
 
+      if (payload?.type === 'chat_message' && payload.data) {
+        dispatch({ type: 'RECEIVE_CHAT_MESSAGE', payload: payload.data });
+        return;
+      }
+
       if (payload?.type === 'ball' && payload.data) {
         processingChain = processingChain
           .then(() => applyIncomingEvent(payload.data))

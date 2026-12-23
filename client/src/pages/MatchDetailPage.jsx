@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import { BattingScorecard } from '../components/BattingScorecard.jsx';
 import { BowlingScorecard } from '../components/BowlingScorecard.jsx';
+import { ChatPanel } from '../components/ChatPanel.jsx';
 import { CommentaryFeed } from '../components/CommentaryFeed.jsx';
 import { ExtrasSummary } from '../components/ExtrasSummary.jsx';
 import { LeaderboardPanel } from '../components/LeaderboardPanel.jsx';
@@ -17,6 +18,8 @@ import {
   getRecentOvers,
   groupOversForCommentary,
   MAX_LEGAL_BALLS_PER_INNINGS,
+  resolveOverExpanded,
+  toggleOverExpansion,
 } from '../utils/cricket.js';
 
 export function MatchDetailPage({
@@ -37,12 +40,13 @@ export function MatchDetailPage({
     error,
     connectionStatus,
     settlementVersion,
+    incomingChatMessages,
     loadOlderBalls,
   } = useLiveMatch(matchId);
 
   const activeTab = initialTab || 'commentary';
   const [selectedInningsNumber, setSelectedInningsNumber] = useState(null);
-  const [collapsedOvers, setCollapsedOvers] = useState(() => new Set());
+  const [overExpansionOverrides, setOverExpansionOverrides] = useState({});
   const [showStickyHeader, setShowStickyHeader] = useState(false);
 
   const headerRef = useRef(null);
@@ -136,34 +140,42 @@ export function MatchDetailPage({
       ? ((runsNeeded * 6) / remainingBalls).toFixed(2)
       : null;
 
+  const activeInningsKey = displayedInnings?.id ?? 'default';
+  const activeOverrides = useMemo(
+    () => overExpansionOverrides[activeInningsKey] || {},
+    [overExpansionOverrides, activeInningsKey]
+  );
+
   function isOverExpanded(overNumber) {
-    if (collapsedOvers.has(overNumber)) {
-      return false;
-    }
-    if (overNumber === latestOverNumber) {
-      return true;
-    }
-    return commentaryOvers.length <= 2;
+    return resolveOverExpanded(overNumber, {
+      latestOverNumber,
+      totalOvers: commentaryOvers.length,
+      overrides: activeOverrides,
+    });
   }
 
   function toggleOver(overNumber) {
-    setCollapsedOvers((prev) => {
-      const next = new Set(prev);
-      if (isOverExpanded(overNumber)) {
-        next.add(overNumber);
-      } else {
-        next.delete(overNumber);
-      }
-      return next;
-    });
+    setOverExpansionOverrides((prev) => ({
+      ...prev,
+      [activeInningsKey]: toggleOverExpansion(
+        prev[activeInningsKey] || {},
+        overNumber,
+        {
+          latestOverNumber,
+          totalOvers: commentaryOvers.length,
+        }
+      ),
+    }));
   }
 
   function handleJumpToOver(overNumber) {
-    setCollapsedOvers((prev) => {
-      const next = new Set(prev);
-      next.delete(overNumber);
-      return next;
-    });
+    setOverExpansionOverrides((prev) => ({
+      ...prev,
+      [activeInningsKey]: {
+        ...(prev[activeInningsKey] || {}),
+        [overNumber]: true,
+      },
+    }));
     requestAnimationFrame(() => {
       const targetEl = document.getElementById(`over-section-${overNumber}`);
       targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -329,18 +341,12 @@ export function MatchDetailPage({
             settlementVersion={settlementVersion}
           />
         ) : (
-          <section className="kb-card bg-white p-6 text-center">
-            <span className="inline-block border-2 border-[#11150C] bg-[#FFC700] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
-              Upcoming Milestone
-            </span>
-            <h2 className="font-display mt-3 text-xl font-extrabold text-[#11150C]">
-              Fan Chat &amp; Ask the Match Coming Soon
-            </h2>
-            <p className="mx-auto mt-1 max-w-md text-sm font-medium text-[#11150C]/75">
-              You are signed in and ready. Backend endpoints for this module will
-              be connected in the next milestone.
-            </p>
-          </section>
+          <ChatPanel
+            matchId={matchId}
+            matchTitle={match.title}
+            incomingChatMessages={incomingChatMessages}
+            connectionStatus={connectionStatus}
+          />
         ))}
     </div>
   );

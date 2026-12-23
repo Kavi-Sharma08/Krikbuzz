@@ -18,6 +18,7 @@ export const INITIAL_MATCH_STATE = {
   connectionStatus: 'connecting',
   settlementVersion: 0,
   lastSettlement: null,
+  incomingChatMessages: [],
 };
 
 function updateScorecardForBall(scorecardInnings, event) {
@@ -217,6 +218,16 @@ export function matchReducer(state, action) {
         settlementVersion: state.settlementVersion + 1,
         lastSettlement: action.payload || state.lastSettlement,
       };
+    case 'RECEIVE_CHAT_MESSAGE': {
+      const msg = action.payload;
+      if (!msg?.id || state.incomingChatMessages.some((m) => m.id === msg.id)) {
+        return state;
+      }
+      return {
+        ...state,
+        incomingChatMessages: [...state.incomingChatMessages, msg],
+      };
+    }
     case 'LOAD_OLDER_START':
       return {
         ...state,
