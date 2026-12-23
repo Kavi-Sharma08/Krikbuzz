@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getMatchBalls, getMatches } from '../controllers/match.controller.js';
+import {
+  getMatchBalls,
+  getMatches,
+  simulateMatchStep,
+} from '../controllers/match.controller.js';
+import { authenticateUser, authorizeRoles } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 const router = Router();
@@ -36,6 +41,13 @@ router.get(
   validate(matchIdParamSchema, 'params'),
   validate(ballsQuerySchema, 'query'),
   getMatchBalls
+);
+router.post(
+  '/:id/simulate',
+  authenticateUser,
+  authorizeRoles('ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  simulateMatchStep
 );
 
 export default router;
