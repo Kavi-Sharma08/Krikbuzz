@@ -60,6 +60,7 @@ model User {
   email        String        @unique
   passwordHash String
   role         Role          @default(FAN)
+  tokenVersion Int           @default(0)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   predictions  Prediction[]
