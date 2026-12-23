@@ -46,7 +46,7 @@ export function authReducer(state, action) {
 }
 
 export function evaluateRouteAccess({ route, status, user }) {
-  const publicRoutes = new Set(['matches', 'login', 'signup']);
+  const publicRoutes = new Set(['matches', 'matchDetail', 'login', 'signup']);
   if (publicRoutes.has(route)) {
     if (status === 'authenticated' && (route === 'login' || route === 'signup')) {
       return { allowed: false, redirectTo: 'matches', reason: 'ALREADY_AUTHENTICATED' };

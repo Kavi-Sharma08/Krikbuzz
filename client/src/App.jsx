@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import { useAuth } from './auth/useAuth.js';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { AdminPage } from './pages/AdminPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { MatchCenterPage } from './pages/MatchCenterPage.jsx';
+import { MatchDetailPage } from './pages/MatchDetailPage.jsx';
 import { SignupPage } from './pages/SignupPage.jsx';
+import {
+  parseLocation,
+  resolvePostAuthTarget,
+  routeToPath,
+} from './utils/routing.js';
 
 function ProfilePage() {
   const { user, refreshUser } = useAuth();
@@ -39,12 +45,50 @@ function ProfilePage() {
 
 function AppShell() {
   const { isAuthenticated, user, logout } = useAuth();
-  const [route, setRoute] = useState('matches');
+  const [locationState, setLocationState] = useState(() =>
+    parseLocation(window.location.pathname, window.location.search)
+  );
+  const [pendingRedirect, setPendingRedirect] = useState(null);
+
+  useEffect(() => {
+    function handlePopState() {
+      setLocationState(
+        parseLocation(window.location.pathname, window.location.search)
+      );
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigate = useCallback((route, matchId = null, tab = null) => {
+    const targetPath = routeToPath(route, matchId, tab);
+    if (`${window.location.pathname}${window.location.search}` !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    setLocationState({ route, matchId, tab });
+  }, []);
+
+  const handleRequireAuth = useCallback(
+    (authRoute, returnTarget) => {
+      setPendingRedirect(returnTarget);
+      navigate(authRoute);
+    },
+    [navigate]
+  );
+
+  const handleAuthSuccess = useCallback(() => {
+    const target = resolvePostAuthTarget(pendingRedirect);
+    setPendingRedirect(null);
+    navigate(target.route, target.matchId, target.tab);
+  }, [pendingRedirect, navigate]);
 
   async function handleLogout() {
+    setPendingRedirect(null);
     await logout();
-    setRoute('login');
+    navigate('matches');
   }
+
+  const { route, matchId, tab } = locationState;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -52,22 +96,34 @@ function AppShell() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
           <button
             type="button"
-            onClick={() => setRoute('matches')}
+            onClick={() => navigate('matches')}
             className="text-lg font-bold text-emerald-700"
           >
             Krikbuzz Live
           </button>
           <nav className="flex items-center gap-4 text-sm">
-            <button type="button" onClick={() => setRoute('matches')} className="hover:underline">
+            <button
+              type="button"
+              onClick={() => navigate('matches')}
+              className="hover:underline"
+            >
               Matches
             </button>
             {isAuthenticated ? (
               <>
-                <button type="button" onClick={() => setRoute('profile')} className="hover:underline">
+                <button
+                  type="button"
+                  onClick={() => navigate('profile')}
+                  className="hover:underline"
+                >
                   {user?.name} ({user?.role})
                 </button>
                 {user?.role === 'ADMIN' && (
-                  <button type="button" onClick={() => setRoute('admin')} className="hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => navigate('admin')}
+                    className="hover:underline"
+                  >
                     Admin
                   </button>
                 )}
@@ -81,12 +137,22 @@ function AppShell() {
               </>
             ) : (
               <>
-                <button type="button" onClick={() => setRoute('login')} className="hover:underline">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingRedirect(null);
+                    navigate('login');
+                  }}
+                  className="hover:underline"
+                >
                   Sign In
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRoute('signup')}
+                  onClick={() => {
+                    setPendingRedirect(null);
+                    navigate('signup');
+                  }}
                   className="rounded bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700"
                 >
                   Sign Up
@@ -98,24 +164,40 @@ function AppShell() {
       </header>
 
       <main className="pb-12">
-        {route === 'matches' && <MatchCenterPage />}
+        {route === 'matches' && (
+          <MatchCenterPage onSelectMatch={(id) => navigate('matchDetail', id)} />
+        )}
+        {route === 'matchDetail' && (
+          <MatchDetailPage
+            matchId={matchId}
+            initialTab={tab}
+            onNavigate={navigate}
+            onRequireAuth={handleRequireAuth}
+          />
+        )}
         {route === 'login' && (
-          <ProtectedRoute route="login" onNavigate={setRoute}>
-            <LoginPage onNavigate={setRoute} />
+          <ProtectedRoute route="login" onNavigate={navigate}>
+            <LoginPage
+              onNavigate={navigate}
+              onAuthSuccess={handleAuthSuccess}
+            />
           </ProtectedRoute>
         )}
         {route === 'signup' && (
-          <ProtectedRoute route="signup" onNavigate={setRoute}>
-            <SignupPage onNavigate={setRoute} />
+          <ProtectedRoute route="signup" onNavigate={navigate}>
+            <SignupPage
+              onNavigate={navigate}
+              onAuthSuccess={handleAuthSuccess}
+            />
           </ProtectedRoute>
         )}
         {route === 'profile' && (
-          <ProtectedRoute route="profile" onNavigate={setRoute}>
+          <ProtectedRoute route="profile" onNavigate={navigate}>
             <ProfilePage />
           </ProtectedRoute>
         )}
         {route === 'admin' && (
-          <ProtectedRoute route="admin" onNavigate={setRoute}>
+          <ProtectedRoute route="admin" onNavigate={navigate}>
             <AdminPage />
           </ProtectedRoute>
         )}

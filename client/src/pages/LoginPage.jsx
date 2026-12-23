@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 
-export function LoginPage({ onNavigate }) {
+export function LoginPage({ onNavigate, onAuthSuccess }) {
   const { login, sessionExpired } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -14,7 +14,11 @@ export function LoginPage({ onNavigate }) {
     setSubmitting(true);
     try {
       await login({ email, password });
-      onNavigate('matches');
+      if (onAuthSuccess) {
+        onAuthSuccess();
+      } else {
+        onNavigate('matches');
+      }
     } catch (err) {
       setError(err.message || 'Login failed');
     } finally {
