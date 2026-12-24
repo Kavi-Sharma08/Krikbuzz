@@ -87,6 +87,21 @@ export function createApiClient({
       request(`/matches/${matchId}/balls?since=${since}&limit=${limit}`),
     getMatchBallsBefore: (matchId, { before, limit = 30 } = {}) =>
       request(`/matches/${matchId}/balls?before=${before}&limit=${limit}`),
+    getMatchCommentary: (matchId, { since, before, limit = 50 } = {}) => {
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (since !== undefined && since !== null) {
+        qs.set('since', String(since));
+      }
+      if (before !== undefined && before !== null) {
+        qs.set('before', String(before));
+      }
+      return request(`/matches/${matchId}/commentary?${qs.toString()}`);
+    },
+    askMatch: (matchId, { question }) =>
+      request(`/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      }),
     async getAllMatchBallsSince(matchId, since = 0, limit = 200) {
       const collected = [];
       let cursor = since;

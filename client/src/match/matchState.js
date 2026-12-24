@@ -9,6 +9,7 @@ export const INITIAL_MATCH_STATE = {
   innings: [],
   scorecardInnings: [],
   balls: [],
+  commentaryBySeq: {},
   lastProcessedSeq: 0,
   earliestLoadedSeq: null,
   hasOlderBalls: false,
@@ -21,6 +22,29 @@ export const INITIAL_MATCH_STATE = {
   incomingChatMessages: [],
 };
 
+function mergeCommentaryItems(existingMap, items = []) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return existingMap;
+  }
+  const next = { ...existingMap };
+  for (const item of items) {
+    if (!item || typeof item.seq !== 'number') {
+      continue;
+    }
+    const prev = next[item.seq];
+    if (prev && prev.status === 'COMPLETED' && item.status !== 'COMPLETED') {
+      continue;
+    }
+    next[item.seq] = {
+      ballEventId: item.ballEventId || prev?.ballEventId || null,
+      seq: item.seq,
+      text: item.text ?? null,
+      status: item.status || 'PENDING',
+    };
+  }
+  return next;
+}
+
 function updateScorecardForBall(scorecardInnings, event) {
   if (!scorecardInnings || scorecardInnings.length === 0) {
     return scorecardInnings;
@@ -31,14 +55,22 @@ function updateScorecardForBall(scorecardInnings, event) {
       return inn;
     }
 
+    const dismissedId = event.dismissalType
+      ? event.dismissedPlayerId || event.strikerId
+      : null;
+
     const batting = (inn.batting || []).map((row) => {
-      if (row.matchPlayerId !== event.strikerId) {
+      const isDismissedOnBall = Boolean(dismissedId && row.matchPlayerId === dismissedId);
+      if (row.matchPlayerId !== event.strikerId && !isDismissedOnBall) {
         return row;
       }
-      const runs = row.runs + event.batterRuns;
-      const ballsFaced = row.ballsFaced + (event.wideRuns === 0 ? 1 : 0);
-      const fours = row.fours + (event.batterRuns === 4 ? 1 : 0);
-      const sixes = row.sixes + (event.batterRuns === 6 ? 1 : 0);
+      const isStriker = row.matchPlayerId === event.strikerId;
+      const runs = row.runs + (isStriker ? event.batterRuns : 0);
+      const ballsFaced =
+        row.ballsFaced + (isStriker && event.wideRuns === 0 ? 1 : 0);
+      const fours = row.fours + (isStriker && event.batterRuns === 4 ? 1 : 0);
+      const sixes = row.sixes + (isStriker && event.batterRuns === 6 ? 1 : 0);
+      const isOut = row.isOut || isDismissedOnBall;
       return {
         ...row,
         runs,
@@ -48,7 +80,8 @@ function updateScorecardForBall(scorecardInnings, event) {
         strikeRate:
           ballsFaced > 0 ? Number(((runs * 100) / ballsFaced).toFixed(2)) : 0,
         didNotBat: false,
-        notOut: !row.isOut,
+        isOut,
+        notOut: !isOut,
       };
     });
 
@@ -199,6 +232,7 @@ export function matchReducer(state, action) {
         innings: match.innings || [],
         scorecardInnings: scorecard?.innings || [],
         balls: sortedBalls,
+        commentaryBySeq: mergeCommentaryItems({}, action.payload.commentary || []),
         lastProcessedSeq: lastBallSeq,
         earliestLoadedSeq: earliestSeq,
         hasOlderBalls,
@@ -228,13 +262,25 @@ export function matchReducer(state, action) {
         incomingChatMessages: [...state.incomingChatMessages, msg],
       };
     }
+    case 'UPSERT_COMMENTARY': {
+      return {
+        ...state,
+        commentaryBySeq: mergeCommentaryItems(state.commentaryBySeq, [action.payload]),
+      };
+    }
+    case 'UPSERT_COMMENTARY_BATCH': {
+      return {
+        ...state,
+        commentaryBySeq: mergeCommentaryItems(state.commentaryBySeq, action.payload || []),
+      };
+    }
     case 'LOAD_OLDER_START':
       return {
         ...state,
         loadingOlder: true,
       };
     case 'PREPEND_OLDER_BALLS': {
-      const { balls: olderBalls, hasOlderBalls } = action.payload;
+      const { balls: olderBalls, hasOlderBalls, commentary = [] } = action.payload;
       const existingSeqs = new Set(state.balls.map((b) => b.seq));
       const uniqueOlder = olderBalls
         .filter((b) => !existingSeqs.has(b.seq))
@@ -243,6 +289,7 @@ export function matchReducer(state, action) {
       return {
         ...state,
         balls: merged,
+        commentaryBySeq: mergeCommentaryItems(state.commentaryBySeq, commentary),
         earliestLoadedSeq: merged.length > 0 ? merged[0].seq : state.earliestLoadedSeq,
         hasOlderBalls,
         loadingOlder: false,

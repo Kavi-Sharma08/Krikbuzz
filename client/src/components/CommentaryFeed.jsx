@@ -3,6 +3,7 @@ import { DeliveryBadge } from './DeliveryBadge.jsx';
 
 export function CommentaryFeed({
   commentaryOvers,
+  commentaryBySeq = {},
   activeBallsCount,
   latestOverNumber,
   isOverExpanded,
@@ -106,26 +107,59 @@ export function CommentaryFeed({
                     </p>
                   ) : (
                     <ul className="divide-y-2 divide-[#11150C]/15 bg-white">
-                      {over.balls.map((ball) => (
-                        <li
-                          key={ball.id || ball.seq}
-                          className="flex items-start gap-3 px-4 py-3"
-                        >
-                          <span className="tabular-nums w-11 shrink-0 pt-1 font-mono text-xs font-extrabold text-[#11150C]">
-                            {ball.overNumber}.{ball.ballNumber}
-                          </span>
-                          <DeliveryBadge ball={ball} size="md" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-[#11150C]">
-                              {describeBallEvent(ball)}
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-[#11150C]/60">
-                              Seq #{ball.seq}
-                              {!ball.isLegal ? ' · Extra delivery' : ''}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
+                      {over.balls.map((ball) => {
+                        const aiEntry = commentaryBySeq?.[ball.seq];
+                        const hasCompletedAi =
+                          aiEntry?.status === 'COMPLETED' && aiEntry?.text;
+                        const isPendingAi =
+                          !aiEntry || aiEntry.status === 'PENDING';
+                        const isFailedAi = aiEntry?.status === 'FAILED';
+
+                        return (
+                          <li
+                            key={ball.id || ball.seq}
+                            className="flex items-start gap-3 px-4 py-3"
+                          >
+                            <span className="tabular-nums w-11 shrink-0 pt-1 font-mono text-xs font-extrabold text-[#11150C]">
+                              {ball.overNumber}.{ball.ballNumber}
+                            </span>
+                            <DeliveryBadge ball={ball} size="md" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-bold text-[#11150C]">
+                                {describeBallEvent(ball)}
+                              </p>
+                              {hasCompletedAi && (
+                                <p
+                                  data-testid={`ai-commentary-${ball.seq}`}
+                                  className="mt-1 border-l-2 border-[#1FAE54] pl-2.5 text-sm font-medium text-[#11150C]/90"
+                                >
+                                  {aiEntry.text}
+                                </p>
+                              )}
+                              {isPendingAi && (
+                                <p
+                                  data-testid={`ai-commentary-pending-${ball.seq}`}
+                                  className="mt-1 text-xs font-semibold italic text-[#11150C]/55"
+                                >
+                                  Generating AI commentary…
+                                </p>
+                              )}
+                              {isFailedAi && (
+                                <p
+                                  data-testid={`ai-commentary-failed-${ball.seq}`}
+                                  className="mt-1 text-xs font-semibold text-[#E63946]/80"
+                                >
+                                  AI commentary unavailable
+                                </p>
+                              )}
+                              <p className="mt-1 text-xs font-medium text-[#11150C]/60">
+                                Seq #{ball.seq}
+                                {!ball.isLegal ? ' · Extra delivery' : ''}
+                              </p>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ))}
               </div>

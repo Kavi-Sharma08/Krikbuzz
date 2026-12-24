@@ -76,7 +76,14 @@ export function createLiveMatchController({
     let hadGap = false;
     if (event.seq > currentSeq + 1) {
       hadGap = true;
-      const recovered = await api.getAllMatchBallsSince(matchId, currentSeq);
+      const [recovered, commentaryRes] = await Promise.all([
+        api.getAllMatchBallsSince(matchId, currentSeq),
+        api.getMatchCommentary
+          ? api
+              .getMatchCommentary(matchId, { since: currentSeq, limit: 100 })
+              .catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+      ]);
       if (disposed) {
         return;
       }
@@ -86,6 +93,9 @@ export function createLiveMatchController({
         if (maxRecovered > getLastSeq()) {
           setLastSeq(maxRecovered);
         }
+      }
+      if (commentaryRes?.items?.length > 0) {
+        dispatch({ type: 'UPSERT_COMMENTARY_BATCH', payload: commentaryRes.items });
       }
     }
 
@@ -179,6 +189,11 @@ export function createLiveMatchController({
         return;
       }
 
+      if (payload?.type === 'commentary' && payload.data) {
+        dispatch({ type: 'UPSERT_COMMENTARY', payload: payload.data });
+        return;
+      }
+
       if (payload?.type === 'ball' && payload.data) {
         processingChain = processingChain
           .then(() => applyIncomingEvent(payload.data))
@@ -218,16 +233,27 @@ export function createLiveMatchController({
       }
 
       const initialBefore = (match.lastSeq || 0) + 1;
-      const page = await api.getMatchBallsBefore(matchId, {
-        before: initialBefore,
-        limit: INITIAL_HISTORY_PAGE_SIZE,
-      });
+      const [page, commentaryPage] = await Promise.all([
+        api.getMatchBallsBefore(matchId, {
+          before: initialBefore,
+          limit: INITIAL_HISTORY_PAGE_SIZE,
+        }),
+        api.getMatchCommentary
+          ? api
+              .getMatchCommentary(matchId, {
+                before: initialBefore,
+                limit: INITIAL_HISTORY_PAGE_SIZE,
+              })
+              .catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+      ]);
 
       if (disposed) {
         return;
       }
 
       const balls = page.balls || [];
+      const commentary = commentaryPage?.items || [];
       const hasOlderBalls = Boolean(page.pagination?.hasMore);
 
       knownInningsIds = new Set((match.innings || []).map((inn) => inn.id));
@@ -237,7 +263,7 @@ export function createLiveMatchController({
 
       dispatch({
         type: 'LOAD_SUCCESS',
-        payload: { match, balls, hasOlderBalls, scorecard },
+        payload: { match, balls, commentary, hasOlderBalls, scorecard },
       });
 
       connectSocket();
@@ -309,14 +335,25 @@ export function useLiveMatch(matchId) {
 
     dispatch({ type: 'LOAD_OLDER_START' });
     try {
-      const page = await api.getMatchBallsBefore(matchId, {
-        before: state.earliestLoadedSeq,
-        limit: OLDER_HISTORY_PAGE_SIZE,
-      });
+      const [page, commentaryPage] = await Promise.all([
+        api.getMatchBallsBefore(matchId, {
+          before: state.earliestLoadedSeq,
+          limit: OLDER_HISTORY_PAGE_SIZE,
+        }),
+        api.getMatchCommentary
+          ? api
+              .getMatchCommentary(matchId, {
+                before: state.earliestLoadedSeq,
+                limit: OLDER_HISTORY_PAGE_SIZE,
+              })
+              .catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+      ]);
       dispatch({
         type: 'PREPEND_OLDER_BALLS',
         payload: {
           balls: page.balls || [],
+          commentary: commentaryPage?.items || [],
           hasOlderBalls: Boolean(page.pagination?.hasMore),
         },
       });

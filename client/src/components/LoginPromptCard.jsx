@@ -10,9 +10,14 @@ const FEATURE_COPY = {
       'Sign in to track your personal prediction history and see where you rank among fans.',
   },
   chat: {
-    title: 'Sign in to join fan chat & Ask the Match',
+    title: 'Sign in to join fan chat',
     description:
-      'Sign in or create an account to send live chat messages and ask match questions.',
+      'Sign in or create an account to send live chat messages with other fans.',
+  },
+  ask: {
+    title: 'Sign in to Ask the Match',
+    description:
+      'Sign in or create an account to ask grounded questions about scores, batters, bowlers, and match events.',
   },
 };
 
