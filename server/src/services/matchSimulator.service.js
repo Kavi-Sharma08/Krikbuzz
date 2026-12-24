@@ -355,6 +355,18 @@ export async function runSimulationStep(matchIdentifier, options = {}) {
   const defaults = await selectInningsDefaults(match.id, innings, randomFn);
 
   let fielderId = outcome.fielderId ?? null;
+  let dismissedPlayerId = outcome.dismissedPlayerId ?? null;
+
+  if (
+    !dismissedPlayerId &&
+    outcome.dismissalType === DismissalType.RUN_OUT &&
+    defaults.strikerId &&
+    defaults.nonStrikerId
+  ) {
+    dismissedPlayerId =
+      randomFn() < 0.3 ? defaults.nonStrikerId : defaults.strikerId;
+  }
+
   if (
     !fielderId &&
     outcome.dismissalType &&
@@ -378,6 +390,7 @@ export async function runSimulationStep(matchIdentifier, options = {}) {
       strikerId: outcome.strikerId ?? defaults.strikerId,
       nonStrikerId: outcome.nonStrikerId ?? defaults.nonStrikerId,
       bowlerId: outcome.bowlerId ?? defaults.bowlerId,
+      dismissedPlayerId,
       fielderId,
     },
   });

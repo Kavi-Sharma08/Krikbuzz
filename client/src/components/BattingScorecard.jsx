@@ -18,6 +18,13 @@ function formatDismissal(dismissal) {
   if (dismissal.type === 'RUN_OUT' && dismissal.fielderName) {
     return `run out (${dismissal.fielderName})`;
   }
+  if (
+    dismissal.type === 'RETIRED_OUT' ||
+    dismissal.type === 'OBSTRUCTING_THE_FIELD' ||
+    dismissal.type === 'RUN_OUT'
+  ) {
+    return type;
+  }
   return dismissal.bowlerName ? `${type} b ${dismissal.bowlerName}` : type;
 }
 
