@@ -5,10 +5,15 @@ import {
   startDemoSimulator,
   stopDemoSimulator,
 } from './services/matchSimulator.service.js';
+import {
+  startCommentaryWorker,
+  stopCommentaryWorker,
+} from './services/commentary.service.js';
 import { attachMatchWebSocket } from './websocket/matchSocket.js';
 
 const server = app.listen(env.PORT, () => {
   console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);
+  startCommentaryWorker();
 
   if (env.SIMULATOR_ENABLED) {
     startDemoSimulator(env.SIMULATOR_INTERVAL_MS).catch((error) => {
@@ -39,6 +44,7 @@ async function shutdown(signal, exitCode = 0) {
 
   try {
     await stopDemoSimulator();
+    await stopCommentaryWorker();
     await wsServer.close();
   } catch (error) {
     console.error('Error during shutdown cleanup:', error.message);

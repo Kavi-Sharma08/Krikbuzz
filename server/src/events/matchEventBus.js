@@ -15,6 +15,10 @@ function chatChannel(matchId) {
   return `chat:${matchId}`;
 }
 
+function commentaryChannel(matchId) {
+  return `commentary:${matchId}`;
+}
+
 export function publishBallEvent(ballEvent) {
   if (!ballEvent?.matchId) {
     return;
@@ -54,6 +58,21 @@ export function publishChatMessage(message) {
 
 export function subscribeToMatchChat(matchId, listener) {
   const channel = chatChannel(matchId);
+  emitter.on(channel, listener);
+  return () => {
+    emitter.off(channel, listener);
+  };
+}
+
+export function publishCommentaryReady(commentary) {
+  if (!commentary?.matchId) {
+    return;
+  }
+  emitter.emit(commentaryChannel(commentary.matchId), commentary);
+}
+
+export function subscribeToMatchCommentary(matchId, listener) {
+  const channel = commentaryChannel(matchId);
   emitter.on(channel, listener);
   return () => {
     emitter.off(channel, listener);

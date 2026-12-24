@@ -7,6 +7,7 @@ import {
 } from '../events/matchEventBus.js';
 import { AppError } from '../utils/errors.js';
 import { settleOverPredictions } from './prediction.service.js';
+import { scheduleBallCommentary } from './commentary.service.js';
 
 const MAX_WICKETS = 10;
 const BALLS_PER_OVER = 6;
@@ -514,6 +515,7 @@ export async function processBallEvent(input) {
     for (const settlement of result.settlements) {
       publishOverSettled(settlement);
     }
+    scheduleBallCommentary(result.ballEvent);
   } catch (error) {
     console.error(`[MatchEngine] Failed to publish event: ${error.message}`);
   }
