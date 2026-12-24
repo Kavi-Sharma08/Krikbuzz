@@ -19,6 +19,11 @@ import {
   getMatchChatMessages,
   sendChatMessage,
 } from '../services/chat.service.js';
+import {
+  backfillMatchCommentary,
+  getMatchCommentary,
+} from '../services/commentary.service.js';
+import { askMatchQuestion } from '../services/askMatch.service.js';
 import { runSimulationStep } from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
@@ -107,6 +112,30 @@ export async function postMatchChat(req, res) {
     text,
   });
   return sendSuccess(res, { message }, 201);
+}
+
+export async function getCommentary(req, res) {
+  const { id } = req.params;
+  const { since, before, limit } = req.validatedQuery;
+  const result = await getMatchCommentary(id, { since, before, limit });
+  return sendSuccess(res, result);
+}
+
+export async function triggerCommentaryBackfill(req, res) {
+  const { id } = req.params;
+  const { retryFailed, batchSize } = req.body || {};
+  const result = await backfillMatchCommentary(id, {
+    retryFailed,
+    batchSize,
+  });
+  return sendSuccess(res, result, 202);
+}
+
+export async function askMatch(req, res) {
+  const { id } = req.params;
+  const { question } = req.body;
+  const result = await askMatchQuestion(id, question);
+  return sendSuccess(res, result);
 }
 
 export async function simulateMatchStep(req, res) {

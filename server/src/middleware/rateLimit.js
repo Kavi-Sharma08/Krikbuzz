@@ -36,5 +36,17 @@ export function createSignupRateLimiter(max = env.SIGNUP_RATE_LIMIT_MAX) {
   });
 }
 
+export function createAskRateLimiter(max = env.ASK_RATE_LIMIT_MAX) {
+  return rateLimit({
+    windowMs: env.ASK_RATE_LIMIT_WINDOW_MS,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
+    handler: rateLimitHandler,
+  });
+}
+
 export const loginRateLimiter = createLoginRateLimiter();
 export const signupRateLimiter = createSignupRateLimiter();
+export const askRateLimiter = createAskRateLimiter();

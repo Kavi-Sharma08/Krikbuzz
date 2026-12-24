@@ -2,7 +2,9 @@ import { PredictionBucket } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  askMatch,
   createMatchPrediction,
+  getCommentary,
   getLeaderboard,
   getMatchBalls,
   getMatchChat,
@@ -15,9 +17,12 @@ import {
   getSquad,
   postMatchChat,
   simulateMatchStep,
+  triggerCommentaryBackfill,
 } from '../controllers/match.controller.js';
+import { MAX_ASK_QUESTION_LENGTH } from '../services/askMatch.service.js';
 import { MAX_CHAT_MESSAGE_LENGTH } from '../services/chat.service.js';
 import { authenticateUser, authorizeRoles } from '../middleware/auth.js';
+import { askRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 
 const router = Router();
@@ -78,6 +83,17 @@ const createChatSchema = z.object({
     .max(
       MAX_CHAT_MESSAGE_LENGTH,
       `Message must not exceed ${MAX_CHAT_MESSAGE_LENGTH} characters`
+    ),
+});
+
+const askMatchSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(3, 'Question must be at least 3 characters')
+    .max(
+      MAX_ASK_QUESTION_LENGTH,
+      `Question must not exceed ${MAX_ASK_QUESTION_LENGTH} characters`
     ),
 });
 
@@ -169,6 +185,28 @@ router.get(
   validate(matchIdParamSchema, 'params'),
   validate(ballsQuerySchema, 'query'),
   getMatchBalls
+);
+router.get(
+  '/:id/commentary',
+  validate(matchIdParamSchema, 'params'),
+  validate(ballsQuerySchema, 'query'),
+  getCommentary
+);
+router.post(
+  '/:id/commentary/backfill',
+  authenticateUser,
+  authorizeRoles('ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  triggerCommentaryBackfill
+);
+router.post(
+  '/:id/ask',
+  authenticateUser,
+  authorizeRoles('FAN', 'ADMIN'),
+  askRateLimiter,
+  validate(matchIdParamSchema, 'params'),
+  validate(askMatchSchema),
+  askMatch
 );
 router.post(
   '/:id/simulate',
