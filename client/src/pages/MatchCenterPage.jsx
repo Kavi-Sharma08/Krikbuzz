@@ -7,6 +7,7 @@ export function MatchCenterPage({ onSelectMatch }) {
   const [matches, setMatches] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -15,11 +16,12 @@ export function MatchCenterPage({ onSelectMatch }) {
       .then((data) => {
         if (!cancelled) {
           setMatches(data.matches || []);
+          setError('');
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err.message);
+          setError(err.message || 'Unable to load matches');
         }
       })
       .finally(() => {
@@ -31,7 +33,7 @@ export function MatchCenterPage({ onSelectMatch }) {
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, retryTick]);
 
   return (
     <div className="mx-auto mt-8 max-w-4xl space-y-5 px-4">
@@ -50,15 +52,29 @@ export function MatchCenterPage({ onSelectMatch }) {
       </div>
 
       {loading && (
-        <div className="space-y-3">
+        <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading matches">
           <div className="kb-card h-28 animate-pulse bg-white" />
           <div className="kb-card h-28 animate-pulse bg-white" />
         </div>
       )}
 
       {error && (
-        <div className="kb-card bg-[#E63946] p-4 text-sm font-bold text-white">
-          {error}
+        <div
+          role="alert"
+          className="kb-card flex flex-wrap items-center justify-between gap-3 bg-[#E63946] p-4 text-sm font-bold text-white"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError('');
+              setRetryTick((t) => t + 1);
+            }}
+            className="kb-btn bg-white px-3 py-1.5 text-xs font-extrabold uppercase text-[#11150C]"
+          >
+            Retry
+          </button>
         </div>
       )}
 

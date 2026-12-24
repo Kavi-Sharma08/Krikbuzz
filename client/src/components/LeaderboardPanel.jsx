@@ -6,6 +6,7 @@ export function LeaderboardPanel({ matchId, matchTitle, settlementVersion }) {
   const [rankings, setRankings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,10 +32,17 @@ export function LeaderboardPanel({ matchId, matchTitle, settlementVersion }) {
     return () => {
       cancelled = true;
     };
-  }, [api, matchId, settlementVersion]);
+  }, [api, matchId, settlementVersion, retryTick]);
 
   if (loading) {
-    return <div className="kb-card h-48 animate-pulse bg-white" />;
+    return (
+      <div
+        className="kb-card h-48 animate-pulse bg-white"
+        role="status"
+        aria-busy="true"
+        aria-label="Loading match leaderboard"
+      />
+    );
   }
 
   return (
@@ -52,9 +60,23 @@ export function LeaderboardPanel({ matchId, matchTitle, settlementVersion }) {
       </div>
 
       {error && (
-        <p className="border-b-2 border-[#11150C] bg-[#E63946] px-4 py-2 text-xs font-bold text-white">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#11150C] bg-[#E63946] px-4 py-2 text-xs font-bold text-white"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError('');
+              setRetryTick((t) => t + 1);
+            }}
+            className="kb-btn bg-white px-2.5 py-1 text-[11px] font-extrabold uppercase text-[#11150C]"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {rankings.length === 0 ? (

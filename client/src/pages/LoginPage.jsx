@@ -33,35 +33,51 @@ export function LoginPage({ onNavigate, onAuthSuccess }) {
           Sign in to Krikbuzz Live
         </h1>
         {sessionExpired && (
-          <p className="mt-3 border-2 border-[#11150C] bg-[#FFC700] px-3 py-2 text-sm font-bold text-[#11150C]">
+          <p
+            role="status"
+            className="mt-3 border-2 border-[#11150C] bg-[#FFC700] px-3 py-2 text-sm font-bold text-[#11150C]"
+          >
             Your session expired or was revoked. Please sign in again.
           </p>
         )}
         {error && (
-          <p className="mt-3 border-2 border-[#11150C] bg-[#E63946] px-3 py-2 text-sm font-bold text-white">
+          <p
+            role="alert"
+            className="mt-3 border-2 border-[#11150C] bg-[#E63946] px-3 py-2 text-sm font-bold text-white"
+          >
             {error}
           </p>
         )}
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+            <label
+              htmlFor="login-email"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]"
+            >
               Email
             </label>
             <input
+              id="login-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"
             />
           </div>
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+            <label
+              htmlFor="login-password"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]"
+            >
               Password
             </label>
             <input
+              id="login-password"
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"

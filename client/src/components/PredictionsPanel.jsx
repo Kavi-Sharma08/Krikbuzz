@@ -74,7 +74,14 @@ export function PredictionsPanel({
   }
 
   if (loading) {
-    return <div className="kb-card h-48 animate-pulse bg-white" />;
+    return (
+      <div
+        className="kb-card h-48 animate-pulse bg-white"
+        role="status"
+        aria-busy="true"
+        aria-label="Loading predictions"
+      />
+    );
   }
 
   const isFan = user?.role === 'FAN';

@@ -241,7 +241,10 @@ export function ChatPanel({
       </div>
 
       {error && (
-        <div className="border-t-2 border-[#11150C] bg-[#E63946] px-4 py-2 text-xs font-bold text-white sm:text-sm">
+        <div
+          role="alert"
+          className="border-t-2 border-[#11150C] bg-[#E63946] px-4 py-2 text-xs font-bold text-white sm:text-sm"
+        >
           {error}
         </div>
       )}
@@ -257,6 +260,7 @@ export function ChatPanel({
             maxLength={MAX_CHAT_LENGTH}
             onChange={(e) => setText(e.target.value)}
             placeholder="Share your reaction to the match..."
+            aria-label="Fan chat message"
             className="kb-input flex-1 px-3 py-2 text-sm font-medium"
           />
           <button

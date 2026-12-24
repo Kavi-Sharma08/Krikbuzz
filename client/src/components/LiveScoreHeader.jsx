@@ -44,6 +44,12 @@ export function LiveScoreHeader({
 
   return (
     <>
+      {displayedInnings && (
+        <span className="sr-only" aria-live="polite" aria-atomic="true">
+          {displayedInnings.battingTeam} {displayedInnings.totalRuns} for{' '}
+          {displayedInnings.wickets} in {formatOvers(displayedInnings.legalBalls)} overs
+        </span>
+      )}
       {showStickyHeader && displayedInnings && (
         <div className="fixed inset-x-0 top-0 z-30 border-b-[3px] border-[#11150C] bg-[#1FAE54] text-white">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2">

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
+import { AskMatchPanel } from '../components/AskMatchPanel.jsx';
 import { BattingScorecard } from '../components/BattingScorecard.jsx';
 import { BowlingScorecard } from '../components/BowlingScorecard.jsx';
 import { ChatPanel } from '../components/ChatPanel.jsx';
@@ -34,6 +35,7 @@ export function MatchDetailPage({
     innings,
     scorecardInnings,
     balls,
+    commentaryBySeq,
     hasOlderBalls,
     loadingOlder,
     loading,
@@ -195,7 +197,12 @@ export function MatchDetailPage({
 
   if (loading) {
     return (
-      <div className="mx-auto mt-6 max-w-5xl space-y-4 px-4">
+      <div
+        className="mx-auto mt-6 max-w-5xl space-y-4 px-4"
+        role="status"
+        aria-busy="true"
+        aria-label="Loading match details"
+      >
         <div className="kb-card-sm h-10 w-44 animate-pulse bg-white" />
         <div className="kb-card h-44 animate-pulse bg-white" />
         <div className="kb-card h-64 animate-pulse bg-white" />
@@ -206,20 +213,29 @@ export function MatchDetailPage({
   if (error || !match) {
     return (
       <div className="mx-auto mt-8 max-w-2xl px-4">
-        <div className="kb-card bg-[#E63946] p-6 text-white">
+        <div role="alert" className="kb-card bg-[#E63946] p-6 text-white">
           <h1 className="font-display text-xl font-extrabold">
             Unable to load match
           </h1>
           <p className="mt-1 text-sm font-medium">
             {error || 'Match not found.'}
           </p>
-          <button
-            type="button"
-            onClick={() => onNavigate('matches')}
-            className="kb-btn mt-4 bg-[#FFF7DB] px-4 py-2 text-sm font-extrabold text-[#11150C]"
-          >
-            &larr; Back to Matches
-          </button>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="kb-btn bg-[#FFC700] px-4 py-2 text-sm font-extrabold text-[#11150C]"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('matches')}
+              className="kb-btn bg-[#FFF7DB] px-4 py-2 text-sm font-extrabold text-[#11150C]"
+            >
+              &larr; Back to Matches
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -248,6 +264,20 @@ export function MatchDetailPage({
         <ConnectionStatusBadge connectionStatus={connectionStatus} />
       </div>
 
+      {(connectionStatus === 'reconnecting' || connectionStatus === 'offline') && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="kb-card-sm flex flex-wrap items-center justify-between gap-2 bg-[#FFC700] px-4 py-2.5 text-xs font-extrabold text-[#11150C]"
+        >
+          <span>
+            {connectionStatus === 'reconnecting'
+              ? 'Live connection interrupted — reconnecting. Displayed score may be temporarily outdated.'
+              : 'Disconnected from live stream — displayed score may be outdated.'}
+          </span>
+        </div>
+      )}
+
       <LiveScoreHeader
         match={match}
         displayedInnings={displayedInnings}
@@ -269,43 +299,55 @@ export function MatchDetailPage({
         onSelectTab={(tabId) => onNavigate('matchDetail', matchId, tabId)}
       />
 
-      {activeTab === 'commentary' && (
-        <CommentaryFeed
-          commentaryOvers={commentaryOvers}
-          activeBallsCount={activeBalls.length}
-          latestOverNumber={latestOverNumber}
-          isOverExpanded={isOverExpanded}
-          onToggleOver={toggleOver}
-          onJumpToOver={handleJumpToOver}
-          hasOlderBalls={hasOlderBalls}
-          loadingOlder={loadingOlder}
-          onLoadOlder={handleLoadOlder}
-        />
-      )}
+      <div
+        id={`tabpanel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`tab-${activeTab}`}
+      >
+        {activeTab === 'commentary' && (
+          <CommentaryFeed
+            commentaryOvers={commentaryOvers}
+            commentaryBySeq={commentaryBySeq}
+            activeBallsCount={activeBalls.length}
+            latestOverNumber={latestOverNumber}
+            isOverExpanded={isOverExpanded}
+            onToggleOver={toggleOver}
+            onJumpToOver={handleJumpToOver}
+            hasOlderBalls={hasOlderBalls}
+            loadingOlder={loadingOlder}
+            onLoadOlder={handleLoadOlder}
+          />
+        )}
 
-      {activeTab === 'scorecard' && displayedInnings && (
-        <div className="space-y-5">
-          <BattingScorecard
-            battingTeam={displayedInnings.battingTeam}
-            rows={activeScorecard?.batting}
-            currentStrikerId={activeScorecard?.currentStriker?.matchPlayerId}
-          />
-          <BowlingScorecard
-            bowlingTeam={displayedInnings.bowlingTeam}
-            rows={activeScorecard?.bowling}
-          />
-          <ExtrasSummary
-            innings={displayedInnings}
-            extras={extrasForDisplay}
-            fallOfWickets={activeScorecard?.fallOfWickets}
-            partnerships={activeScorecard?.partnerships}
-          />
-        </div>
-      )}
+        {activeTab === 'scorecard' &&
+          (displayedInnings ? (
+            <div className="space-y-5">
+              <BattingScorecard
+                battingTeam={displayedInnings.battingTeam}
+                rows={activeScorecard?.batting}
+                currentStrikerId={activeScorecard?.currentStriker?.matchPlayerId}
+              />
+              <BowlingScorecard
+                bowlingTeam={displayedInnings.bowlingTeam}
+                rows={activeScorecard?.bowling}
+              />
+              <ExtrasSummary
+                innings={displayedInnings}
+                extras={extrasForDisplay}
+                fallOfWickets={activeScorecard?.fallOfWickets}
+                partnerships={activeScorecard?.partnerships}
+              />
+            </div>
+          ) : (
+            <div className="kb-card bg-white p-6 text-center text-sm font-bold text-[#11150C]/70">
+              Innings scorecard will appear once play begins.
+            </div>
+          ))}
 
       {(activeTab === 'predictions' ||
         activeTab === 'leaderboard' ||
-        activeTab === 'chat') &&
+        activeTab === 'chat' ||
+        activeTab === 'ask') &&
         (!isAuthenticated ? (
           <LoginPromptCard
             feature={activeTab}
@@ -340,14 +382,17 @@ export function MatchDetailPage({
             matchTitle={match.title}
             settlementVersion={settlementVersion}
           />
-        ) : (
+        ) : activeTab === 'chat' ? (
           <ChatPanel
             matchId={matchId}
             matchTitle={match.title}
             incomingChatMessages={incomingChatMessages}
             connectionStatus={connectionStatus}
           />
+        ) : (
+          <AskMatchPanel matchId={matchId} />
         ))}
+      </div>
     </div>
   );
 }

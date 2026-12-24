@@ -34,18 +34,26 @@ export function SignupPage({ onNavigate, onAuthSuccess }) {
           Create a Fan Account
         </h1>
         {error && (
-          <p className="mt-3 border-2 border-[#11150C] bg-[#E63946] px-3 py-2 text-sm font-bold text-white">
+          <p
+            role="alert"
+            className="mt-3 border-2 border-[#11150C] bg-[#E63946] px-3 py-2 text-sm font-bold text-white"
+          >
             {error}
           </p>
         )}
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+            <label
+              htmlFor="signup-name"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]"
+            >
               Name
             </label>
             <input
+              id="signup-name"
               type="text"
               required
+              autoComplete="name"
               minLength={2}
               maxLength={80}
               value={name}
@@ -54,24 +62,34 @@ export function SignupPage({ onNavigate, onAuthSuccess }) {
             />
           </div>
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+            <label
+              htmlFor="signup-email"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]"
+            >
               Email
             </label>
             <input
+              id="signup-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="kb-input mt-1 w-full px-3 py-2 text-sm font-medium"
             />
           </div>
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]">
+            <label
+              htmlFor="signup-password"
+              className="block text-xs font-extrabold uppercase tracking-wider text-[#11150C]"
+            >
               Password
             </label>
             <input
+              id="signup-password"
               type="password"
               required
+              autoComplete="new-password"
               minLength={8}
               maxLength={72}
               value={password}

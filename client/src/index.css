@@ -17,6 +17,16 @@
     font-family: "DM Sans", system-ui, -apple-system, sans-serif;
     background-image: radial-gradient(rgba(17, 21, 12, 0.12) 1px, transparent 1px);
     background-size: 16px 16px;
+    overflow-x: clip;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--kb-ink);
+    outline-offset: 2px;
   }
 
   h1,
@@ -45,6 +55,7 @@
   border: 2px solid var(--kb-ink);
   box-shadow: 3px 3px 0 var(--kb-ink);
   border-radius: 2px;
+  min-height: 38px;
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
