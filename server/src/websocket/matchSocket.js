@@ -4,6 +4,7 @@ import { prisma } from '../config/database.js';
 import {
   subscribeToMatchBalls,
   subscribeToMatchChat,
+  subscribeToMatchCommentary,
   subscribeToMatchSettlements,
 } from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
@@ -81,8 +82,21 @@ export function attachMatchWebSocket(httpServer, options = {}) {
 
   const wss = new WebSocketServer({ noServer: true, maxPayload });
   const clients = new Set();
+  const serializedBallCache = new WeakMap();
 
-  function sendJson(ws, payload) {
+  function serializeBallEvent(event) {
+    if (event && typeof event === 'object') {
+      let cached = serializedBallCache.get(event);
+      if (!cached) {
+        cached = JSON.stringify(formatBallMessage(event));
+        serializedBallCache.set(event, cached);
+      }
+      return cached;
+    }
+    return JSON.stringify(formatBallMessage(event));
+  }
+
+  function sendRaw(ws, serialized) {
     if (ws.readyState !== WebSocket.OPEN) {
       return false;
     }
@@ -90,8 +104,12 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       ws.close(1008, 'Slow client');
       return false;
     }
-    ws.send(JSON.stringify(payload));
+    ws.send(serialized);
     return true;
+  }
+
+  function sendJson(ws, payload) {
+    return sendRaw(ws, JSON.stringify(payload));
   }
 
   function rejectWithError(ws, code, message, closeCode = 1008) {
@@ -144,15 +162,6 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     }
 
     const { matchId, since } = params;
-    const matchExists = await prisma.match.findUnique({
-      where: { id: matchId },
-      select: { id: true },
-    });
-
-    if (!matchExists) {
-      rejectWithError(ws, 'MATCH_NOT_FOUND', 'Match not found');
-      return;
-    }
 
     let state = 'REPLAYING';
     let lastSentSeq = since;
@@ -161,6 +170,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     let unsubscribe = null;
     let unsubscribeSettlement = null;
     let unsubscribeChat = null;
+    let unsubscribeCommentary = null;
 
     const clientEntry = {
       ws,
@@ -183,6 +193,10 @@ export function attachMatchWebSocket(httpServer, options = {}) {
           unsubscribeChat();
           unsubscribeChat = null;
         }
+        if (unsubscribeCommentary) {
+          unsubscribeCommentary();
+          unsubscribeCommentary = null;
+        }
         clients.delete(clientEntry);
       },
     };
@@ -195,7 +209,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       if (state === 'CLOSED' || event.seq <= lastSentSeq) {
         return true;
       }
-      const sent = sendJson(ws, formatBallMessage(event));
+      const sent = sendRaw(ws, serializeBallEvent(event));
       if (!sent) {
         clientEntry.cleanup();
         return false;
@@ -299,13 +313,33 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       });
     });
 
+    unsubscribeCommentary = subscribeToMatchCommentary(matchId, (commentary) => {
+      if (state === 'CLOSED') {
+        return;
+      }
+      enqueue(() => {
+        if (state === 'CLOSED') {
+          return;
+        }
+        sendJson(ws, { type: 'commentary', data: commentary });
+      });
+    });
+
     try {
       const match = await prisma.match.findUnique({
         where: { id: matchId },
         select: { lastSeq: true },
       });
 
-      if (!match || state === 'CLOSED') {
+      if (!match) {
+        if (state !== 'CLOSED') {
+          rejectWithError(ws, 'MATCH_NOT_FOUND', 'Match not found');
+          clientEntry.cleanup();
+        }
+        return;
+      }
+
+      if (state === 'CLOSED') {
         clientEntry.cleanup();
         return;
       }
