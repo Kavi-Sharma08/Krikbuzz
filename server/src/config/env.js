@@ -44,6 +44,16 @@ const envSchema = z.object({
   AI_MODERATION_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   CHAT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(10000),
+  COMMENTARY_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => (val !== undefined ? val === 'true' : true)),
+  COMMENTARY_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
+  COMMENTARY_QUEUE_CAPACITY: z.coerce.number().int().min(10).max(2000).default(200),
+  COMMENTARY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  COMMENTARY_RETRY_BASE_MS: z.coerce.number().int().min(100).default(2000),
+  ASK_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
+  ASK_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
 });
 
 const parsed = envSchema.safeParse(process.env);

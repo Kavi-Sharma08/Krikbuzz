@@ -1,7 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 
 function getDatasourceUrl() {
-  const rawUrl = process.env.DATABASE_URL;
+  const rawUrl =
+    process.env.NODE_ENV === 'test' && process.env.TEST_DATABASE_URL
+      ? process.env.TEST_DATABASE_URL
+      : process.env.DATABASE_URL;
   if (!rawUrl) {
     return undefined;
   }
