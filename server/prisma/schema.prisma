@@ -61,6 +61,13 @@ enum CommentaryStatus {
   FAILED
 }
 
+enum InningsSummaryStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
   id           String        @id @default(uuid()) @db.Uuid
   name         String
@@ -125,10 +132,11 @@ model Match {
   lastSeq        Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
-  innings        Innings[]
-  matchPlayers   MatchPlayer[]
-  ballEvents     BallEvent[]
-  chatMessages   ChatMessage[]
+  innings          Innings[]
+  matchPlayers     MatchPlayer[]
+  ballEvents       BallEvent[]
+  chatMessages     ChatMessage[]
+  inningsSummaries InningsSummary[]
 
   @@index([status])
 }
@@ -153,6 +161,7 @@ model Innings {
   currentBowler       MatchPlayer? @relation("InningsCurrentBowler", fields: [currentBowlerId], references: [id], onDelete: SetNull)
   ballEvents          BallEvent[]
   predictions         Prediction[]
+  summary             InningsSummary?
 
   @@unique([matchId, inningsNumber])
   @@unique([id, matchId])
@@ -237,4 +246,24 @@ model Commentary {
   ballEvent     BallEvent        @relation(fields: [ballEventId], references: [id], onDelete: Cascade)
 
   @@index([status, nextAttemptAt])
+}
+
+model InningsSummary {
+  id            String               @id @default(uuid()) @db.Uuid
+  matchId       String               @db.Uuid
+  inningsId     String               @unique @db.Uuid
+  status        InningsSummaryStatus @default(PENDING)
+  highlights    Json?
+  attempts      Int                  @default(0)
+  nextAttemptAt DateTime             @default(now())
+  lastError     String?
+  generatedAt   DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  match         Match                @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings       Innings              @relation(fields: [inningsId, matchId], references: [id, matchId], onDelete: Cascade)
+
+  @@unique([inningsId, matchId])
+  @@index([status, nextAttemptAt])
+  @@index([matchId])
 }
