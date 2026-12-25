@@ -15,6 +15,7 @@ import { MatchTabs } from '../components/MatchTabs.jsx';
 import { PredictionsPanel } from '../components/PredictionsPanel.jsx';
 import { RecentOvers } from '../components/RecentOvers.jsx';
 import { useLiveMatch } from '../match/useLiveMatch.js';
+import { useConnectivity } from '../pwa/useConnectivity.js';
 import {
   computeInningsBreakdown,
   getRecentOvers,
@@ -31,6 +32,7 @@ export function MatchDetailPage({
   onRequireAuth,
 }) {
   const { isAuthenticated } = useAuth();
+  const { isOnline } = useConnectivity();
   const {
     match,
     innings,
@@ -42,6 +44,8 @@ export function MatchDetailPage({
     loadingOlder,
     loading,
     error,
+    isOfflineData,
+    cachedAt,
     connectionStatus,
     settlementVersion,
     incomingChatMessages,
@@ -213,20 +217,32 @@ export function MatchDetailPage({
   }
 
   if (error || !match) {
+    const offlineMissing = !isOnline;
     return (
       <div className="mx-auto mt-8 max-w-2xl px-4">
-        <div role="alert" className="kb-card bg-[#E63946] p-6 text-white">
+        <div
+          role="alert"
+          className={`kb-card p-6 ${
+            offlineMissing
+              ? 'bg-[#FFC700] text-[#11150C]'
+              : 'bg-[#E63946] text-white'
+          }`}
+        >
           <h1 className="font-display text-xl font-extrabold">
-            Unable to load match
+            {offlineMissing
+              ? 'No cached scorecard available offline'
+              : 'Unable to load match'}
           </h1>
           <p className="mt-1 text-sm font-medium">
-            {error || 'Match not found.'}
+            {offlineMissing
+              ? 'This match has not been cached on this device yet. Open the match while online first to view its scorecard offline.'
+              : error || 'Match not found.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="kb-btn bg-[#FFC700] px-4 py-2 text-sm font-extrabold text-[#11150C]"
+              className="kb-btn bg-white px-4 py-2 text-sm font-extrabold text-[#11150C]"
             >
               Retry
             </button>
@@ -266,18 +282,34 @@ export function MatchDetailPage({
         <ConnectionStatusBadge connectionStatus={connectionStatus} />
       </div>
 
-      {(connectionStatus === 'reconnecting' || connectionStatus === 'offline') && (
+      {isOfflineData ? (
         <div
           role="status"
           aria-live="polite"
           className="kb-card-sm flex flex-wrap items-center justify-between gap-2 bg-[#FFC700] px-4 py-2.5 text-xs font-extrabold text-[#11150C]"
         >
           <span>
-            {connectionStatus === 'reconnecting'
-              ? 'Live connection interrupted — reconnecting. Displayed score may be temporarily outdated.'
-              : 'Disconnected from live stream — displayed score may be outdated.'}
+            Offline — showing last saved score
+            {cachedAt
+              ? ` · Last updated ${new Date(cachedAt).toLocaleString()}`
+              : ''}
           </span>
         </div>
+      ) : (
+        (connectionStatus === 'reconnecting' ||
+          connectionStatus === 'offline') && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="kb-card-sm flex flex-wrap items-center justify-between gap-2 bg-[#FFC700] px-4 py-2.5 text-xs font-extrabold text-[#11150C]"
+          >
+            <span>
+              {connectionStatus === 'reconnecting'
+                ? 'Live connection interrupted — reconnecting. Displayed score may be temporarily outdated.'
+                : 'Disconnected from live stream — displayed score may be outdated.'}
+            </span>
+          </div>
+        )
       )}
 
       <LiveScoreHeader

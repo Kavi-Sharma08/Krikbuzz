@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Krikbuzz Live">
+  <rect width="64" height="64" fill="#FFF7DB"/>
+  <rect x="6" y="6" width="52" height="52" fill="#1FAE54" stroke="#11150C" stroke-width="4"/>
+  <rect x="10" y="10" width="44" height="10" fill="#FFC700" stroke="#11150C" stroke-width="2"/>
+  <text x="32" y="45" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="22" fill="#FFFFFF">KB</text>
+</svg>

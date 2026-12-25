@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import { MatchCard } from '../components/MatchCard.jsx';
+import {
+  loadOfflineMatchesList,
+  saveOfflineMatchesList,
+} from '../pwa/offlineScorecardCache.js';
+import { useConnectivity } from '../pwa/useConnectivity.js';
 
 export function MatchCenterPage({ onSelectMatch }) {
   const { api } = useAuth();
+  const { isOnline } = useConnectivity();
   const [matches, setMatches] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [isOfflineCache, setIsOfflineCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState(null);
   const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
@@ -15,13 +23,25 @@ export function MatchCenterPage({ onSelectMatch }) {
       .getMatches()
       .then((data) => {
         if (!cancelled) {
-          setMatches(data.matches || []);
+          const list = data.matches || [];
+          setMatches(list);
+          setIsOfflineCache(false);
+          setCachedAt(null);
           setError('');
+          saveOfflineMatchesList(list);
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err.message || 'Unable to load matches');
+          const cached = loadOfflineMatchesList();
+          if (cached) {
+            setMatches(cached.matches);
+            setIsOfflineCache(true);
+            setCachedAt(cached.cachedAt);
+            setError('');
+          } else {
+            setError(err.message || 'Unable to load matches');
+          }
         }
       })
       .finally(() => {
@@ -33,7 +53,7 @@ export function MatchCenterPage({ onSelectMatch }) {
     return () => {
       cancelled = true;
     };
-  }, [api, retryTick]);
+  }, [api, retryTick, isOnline]);
 
   return (
     <div className="mx-auto mt-8 max-w-4xl space-y-5 px-4">
@@ -50,6 +70,16 @@ export function MatchCenterPage({ onSelectMatch }) {
           {matches.length} {matches.length === 1 ? 'Match' : 'Matches'}
         </span>
       </div>
+
+      {isOfflineCache && (
+        <div
+          role="status"
+          className="kb-card-sm bg-[#FFC700] px-4 py-2.5 text-xs font-extrabold text-[#11150C]"
+        >
+          Offline — showing cached matches
+          {cachedAt ? ` (saved ${new Date(cachedAt).toLocaleTimeString()})` : ''}
+        </div>
+      )}
 
       {loading && (
         <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading matches">

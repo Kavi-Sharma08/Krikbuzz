@@ -37,18 +37,20 @@
   }
 }
 
-.kb-card {
-  background-color: var(--kb-surface);
-  border: 3px solid var(--kb-ink);
-  box-shadow: 6px 6px 0 var(--kb-ink);
-  border-radius: 2px;
-}
+@layer components {
+  .kb-card {
+    background-color: var(--kb-surface);
+    border: 3px solid var(--kb-ink);
+    box-shadow: 6px 6px 0 var(--kb-ink);
+    border-radius: 2px;
+  }
 
-.kb-card-sm {
-  background-color: var(--kb-surface);
-  border: 2px solid var(--kb-ink);
-  box-shadow: 4px 4px 0 var(--kb-ink);
-  border-radius: 2px;
+  .kb-card-sm {
+    background-color: var(--kb-surface);
+    border: 2px solid var(--kb-ink);
+    box-shadow: 4px 4px 0 var(--kb-ink);
+    border-radius: 2px;
+  }
 }
 
 .kb-btn {

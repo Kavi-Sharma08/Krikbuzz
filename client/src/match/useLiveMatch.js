@@ -1,5 +1,10 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
+import {
+  loadOfflineScorecard,
+  saveOfflineScorecard,
+} from '../pwa/offlineScorecardCache.js';
+import { useConnectivity } from '../pwa/useConnectivity.js';
 import { MAX_LEGAL_BALLS_PER_INNINGS, MAX_WICKETS_PER_INNINGS } from '../utils/cricket.js';
 import { INITIAL_MATCH_STATE, matchReducer } from './matchState.js';
 
@@ -311,13 +316,23 @@ export function createLiveMatchController({
         },
       });
 
+      saveOfflineScorecard(matchId, { match, scorecard, balls });
+
       connectSocket();
     } catch (error) {
       if (!disposed) {
-        dispatch({
-          type: 'LOAD_ERROR',
-          payload: error.message || 'Failed to load match details',
-        });
+        const cached = loadOfflineScorecard(matchId);
+        if (cached) {
+          dispatch({
+            type: 'LOAD_OFFLINE_CACHE',
+            payload: cached,
+          });
+        } else {
+          dispatch({
+            type: 'LOAD_ERROR',
+            payload: error.message || 'Failed to load match details',
+          });
+        }
       }
     }
   }
@@ -344,8 +359,18 @@ export function createLiveMatchController({
 
 export function useLiveMatch(matchId) {
   const { api } = useAuth();
+  const { isOnline } = useConnectivity();
   const [state, dispatch] = useReducer(matchReducer, INITIAL_MATCH_STATE);
+  const [refreshTick, setRefreshTick] = useState(0);
   const lastSeqRef = useRef(0);
+  const prevOnlineRef = useRef(isOnline);
+
+  useEffect(() => {
+    if (!prevOnlineRef.current && isOnline && state.isOfflineData) {
+      setRefreshTick((t) => t + 1);
+    }
+    prevOnlineRef.current = isOnline;
+  }, [isOnline, state.isOfflineData]);
 
   useEffect(() => {
     lastSeqRef.current = 0;
@@ -366,7 +391,7 @@ export function useLiveMatch(matchId) {
 
     controller.start();
     return () => controller.stop();
-  }, [matchId, api]);
+  }, [matchId, api, refreshTick]);
 
   async function loadOlderBalls() {
     if (

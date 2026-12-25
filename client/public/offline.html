@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — Krikbuzz Live</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background: #FFF7DB;
+        color: #11150C;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .card {
+        max-width: 28rem;
+        background: #FFFFFF;
+        border: 3px solid #11150C;
+        box-shadow: 6px 6px 0 #11150C;
+        padding: 1.5rem;
+      }
+      .badge {
+        display: inline-block;
+        background: #FFC700;
+        border: 2px solid #11150C;
+        padding: 0.25rem 0.6rem;
+        font-size: 0.75rem;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0.75rem 0 0.5rem;
+        font-size: 1.4rem;
+      }
+      p {
+        margin: 0 0 1rem;
+        font-size: 0.95rem;
+        line-height: 1.5;
+      }
+      button {
+        border: 2px solid #11150C;
+        background: #1FAE54;
+        color: #FFFFFF;
+        box-shadow: 3px 3px 0 #11150C;
+        padding: 0.6rem 1rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <span class="badge">Offline</span>
+      <h1>You are currently offline</h1>
+      <p>
+        Krikbuzz Live could not reach the network for this page. Open the app while
+        online to cache the match centre and view saved scorecards offline.
+      </p>
+      <button type="button" onclick="window.location.href='/matches'">
+        Try Cached Matches
+      </button>
+    </main>
+  </body>
+</html>

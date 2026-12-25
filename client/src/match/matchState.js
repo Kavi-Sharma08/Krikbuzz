@@ -17,6 +17,8 @@ export const INITIAL_MATCH_STATE = {
   loadingOlder: false,
   loading: true,
   error: '',
+  isOfflineData: false,
+  cachedAt: null,
   connectionStatus: 'connecting',
   settlementVersion: 0,
   lastSettlement: null,
@@ -241,6 +243,30 @@ export function matchReducer(state, action) {
         loadingOlder: false,
         loading: false,
         error: '',
+        isOfflineData: false,
+        cachedAt: Date.now(),
+      };
+    }
+    case 'LOAD_OFFLINE_CACHE': {
+      const { match, scorecard, balls = [], cachedAt } = action.payload;
+      const sortedBalls = [...balls].sort((a, b) => a.seq - b.seq);
+      const lastBallSeq =
+        sortedBalls.length > 0 ? sortedBalls[sortedBalls.length - 1].seq : 0;
+      return {
+        ...state,
+        match,
+        innings: match.innings || [],
+        scorecardInnings: scorecard?.innings || [],
+        balls: sortedBalls,
+        lastProcessedSeq: lastBallSeq,
+        earliestLoadedSeq: sortedBalls.length > 0 ? sortedBalls[0].seq : null,
+        hasOlderBalls: false,
+        loadingOlder: false,
+        loading: false,
+        error: '',
+        isOfflineData: true,
+        cachedAt: cachedAt ?? null,
+        connectionStatus: 'offline',
       };
     }
     case 'SET_SCORECARD':

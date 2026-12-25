@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test tests/auth.test.js tests/matchCentre.test.js tests/predictions.test.js tests/chat.test.js tests/commentaryAndAsk.test.js tests/m7Quality.test.js tests/inningsSummary.test.js",
+    "test": "node --test tests/auth.test.js tests/matchCentre.test.js tests/predictions.test.js tests/chat.test.js tests/commentaryAndAsk.test.js tests/m7Quality.test.js tests/inningsSummary.test.js tests/pwa.test.js tests/notifications.test.js tests/inAppNotifications.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }
