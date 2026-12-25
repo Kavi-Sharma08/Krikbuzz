@@ -47,6 +47,18 @@ export function createAskRateLimiter(max = env.ASK_RATE_LIMIT_MAX) {
   });
 }
 
+export function createPushSubscribeRateLimiter(max = 20) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
+    handler: rateLimitHandler,
+  });
+}
+
 export const loginRateLimiter = createLoginRateLimiter();
 export const signupRateLimiter = createSignupRateLimiter();
 export const askRateLimiter = createAskRateLimiter();
+export const pushSubscribeRateLimiter = createPushSubscribeRateLimiter();

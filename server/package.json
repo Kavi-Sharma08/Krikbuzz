@@ -19,6 +19,8 @@
     "test:chat": "node --test tests/chat.integration.test.js",
     "test:commentary": "node --test tests/commentary.integration.test.js",
     "test:summary": "node --test tests/inningsSummary.integration.test.js",
+    "test:notifications": "node --test tests/notifications.integration.test.js",
+    "test:inapp": "node --test tests/inAppNotifications.integration.test.js",
     "test:ask": "node --test tests/askMatch.integration.test.js",
     "admin:promote": "node src/scripts/promoteAdmin.js",
     "cleanup:tests": "node src/scripts/cleanupTestMatches.js",
@@ -38,6 +40,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "web-push": "^4.0.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

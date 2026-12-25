@@ -7,8 +7,10 @@ import {
   subscribeToMatchCommentary,
   subscribeToMatchInningsSummaries,
   subscribeToMatchSettlements,
+  subscribeToUserNotifications,
 } from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
+import { verifyAccessToken } from '../utils/jwt.js';
 
 const uuidSchema = z.string().uuid();
 
@@ -45,6 +47,11 @@ function formatBallMessage(event) {
 
 function parseConnectionParams(requestUrl) {
   const url = new URL(requestUrl, 'http://localhost');
+  if (url.pathname === '/ws/notifications') {
+    const token = url.searchParams.get('token') ?? '';
+    return { isWsPath: true, mode: 'notifications', token };
+  }
+
   if (url.pathname !== '/ws') {
     return { isWsPath: false };
   }
@@ -53,6 +60,7 @@ function parseConnectionParams(requestUrl) {
   if (!uuidSchema.safeParse(matchId).success) {
     return {
       isWsPath: true,
+      mode: 'match',
       error: { code: 'INVALID_MATCH_ID', message: 'matchId must be a valid UUID' },
     };
   }
@@ -63,13 +71,14 @@ function parseConnectionParams(requestUrl) {
     if (!/^\d+$/.test(rawSince)) {
       return {
         isWsPath: true,
+        mode: 'match',
         error: { code: 'INVALID_SINCE', message: 'since must be a non-negative integer' },
       };
     }
     since = Number(rawSince);
   }
 
-  return { isWsPath: true, matchId, since };
+  return { isWsPath: true, mode: 'match', matchId, since };
 }
 
 export function attachMatchWebSocket(httpServer, options = {}) {
@@ -134,6 +143,74 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     }
   }, heartbeatIntervalMs);
   heartbeatTimer.unref?.();
+
+  async function handleNotificationConnection(ws, params) {
+    ws.isAlive = true;
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
+
+    if (clients.size >= maxConnections) {
+      rejectWithError(ws, 'SERVER_BUSY', 'Too many WebSocket connections', 1013);
+      return;
+    }
+
+    const token = params.token?.trim();
+    if (!token) {
+      rejectWithError(ws, 'UNAUTHORIZED', 'Authentication required');
+      return;
+    }
+
+    let payload;
+    try {
+      payload = verifyAccessToken(token);
+    } catch {
+      rejectWithError(ws, 'UNAUTHORIZED', 'Invalid or expired token');
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, tokenVersion: true },
+    });
+
+    if (!user || payload.tv !== user.tokenVersion) {
+      rejectWithError(ws, 'UNAUTHORIZED', 'Authentication required');
+      return;
+    }
+
+    let closed = false;
+    let unsubscribe = null;
+
+    const clientEntry = {
+      ws,
+      userId: user.id,
+      cleanup() {
+        if (closed) return;
+        closed = true;
+        if (unsubscribe) {
+          unsubscribe();
+          unsubscribe = null;
+        }
+        clients.delete(clientEntry);
+      },
+    };
+
+    clients.add(clientEntry);
+    ws.on('close', () => clientEntry.cleanup());
+    ws.on('error', () => clientEntry.cleanup());
+
+    unsubscribe = subscribeToUserNotifications(user.id, (notification) => {
+      if (closed) return;
+      if (!sendJson(ws, { type: 'notification:new', data: notification })) {
+        clientEntry.cleanup();
+      }
+    });
+
+    if (!sendJson(ws, { type: 'connected', data: { userId: user.id } })) {
+      clientEntry.cleanup();
+    }
+  }
 
   async function handleConnection(ws, params) {
     ws.isAlive = true;
@@ -439,7 +516,11 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      handleConnection(ws, parsed).catch(() => {
+      const handler =
+        parsed.mode === 'notifications'
+          ? handleNotificationConnection(ws, parsed)
+          : handleConnection(ws, parsed);
+      handler.catch(() => {
         ws.close(1011, 'Internal server error');
       });
     });

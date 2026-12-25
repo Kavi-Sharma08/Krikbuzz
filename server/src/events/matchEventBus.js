@@ -23,11 +23,23 @@ function inningsSummaryChannel(matchId) {
   return `innings_summary:${matchId}`;
 }
 
+function userNotificationChannel(userId) {
+  return `notification:user:${userId}`;
+}
+
 export function publishBallEvent(ballEvent) {
   if (!ballEvent?.matchId) {
     return;
   }
   emitter.emit(matchChannel(ballEvent.matchId), ballEvent);
+  emitter.emit('ball:all', ballEvent);
+}
+
+export function subscribeToAllBallEvents(listener) {
+  emitter.on('ball:all', listener);
+  return () => {
+    emitter.off('ball:all', listener);
+  };
 }
 
 export function subscribeToMatchBalls(matchId, listener) {
@@ -92,6 +104,21 @@ export function publishInningsSummaryReady(summaryEvent) {
 
 export function subscribeToMatchInningsSummaries(matchId, listener) {
   const channel = inningsSummaryChannel(matchId);
+  emitter.on(channel, listener);
+  return () => {
+    emitter.off(channel, listener);
+  };
+}
+
+export function publishUserNotification(userId, notification) {
+  if (!userId || !notification) {
+    return;
+  }
+  emitter.emit(userNotificationChannel(userId), notification);
+}
+
+export function subscribeToUserNotifications(userId, listener) {
+  const channel = userNotificationChannel(userId);
   emitter.on(channel, listener);
   return () => {
     emitter.off(channel, listener);

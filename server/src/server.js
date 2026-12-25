@@ -13,12 +13,17 @@ import {
   startInningsSummaryWorker,
   stopInningsSummaryWorker,
 } from './services/inningsSummary.service.js';
+import {
+  startNotificationListener,
+  stopNotificationListener,
+} from './services/notification.service.js';
 import { attachMatchWebSocket } from './websocket/matchSocket.js';
 
 const server = app.listen(env.PORT, () => {
   console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);
   startCommentaryWorker();
   startInningsSummaryWorker();
+  startNotificationListener();
 
   if (env.SIMULATOR_ENABLED) {
     startDemoSimulator(env.SIMULATOR_INTERVAL_MS).catch((error) => {
@@ -51,6 +56,7 @@ async function shutdown(signal, exitCode = 0) {
     await stopDemoSimulator();
     await stopCommentaryWorker();
     await stopInningsSummaryWorker();
+    await stopNotificationListener();
     await wsServer.close();
   } catch (error) {
     console.error('Error during shutdown cleanup:', error.message);
