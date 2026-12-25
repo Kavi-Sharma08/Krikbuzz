@@ -10,6 +10,7 @@ export const INITIAL_MATCH_STATE = {
   scorecardInnings: [],
   balls: [],
   commentaryBySeq: {},
+  inningsSummariesById: {},
   lastProcessedSeq: 0,
   earliestLoadedSeq: null,
   hasOlderBalls: false,
@@ -233,6 +234,7 @@ export function matchReducer(state, action) {
         scorecardInnings: scorecard?.innings || [],
         balls: sortedBalls,
         commentaryBySeq: mergeCommentaryItems({}, action.payload.commentary || []),
+        inningsSummariesById: action.payload.inningsSummariesById || {},
         lastProcessedSeq: lastBallSeq,
         earliestLoadedSeq: earliestSeq,
         hasOlderBalls,
@@ -272,6 +274,27 @@ export function matchReducer(state, action) {
       return {
         ...state,
         commentaryBySeq: mergeCommentaryItems(state.commentaryBySeq, action.payload || []),
+      };
+    }
+    case 'UPSERT_INNINGS_SUMMARY': {
+      const item = action.payload;
+      if (!item?.inningsId) {
+        return state;
+      }
+      const prev = state.inningsSummariesById[item.inningsId];
+      if (prev?.status === 'COMPLETED' && item.status !== 'COMPLETED') {
+        return state;
+      }
+      return {
+        ...state,
+        inningsSummariesById: {
+          ...state.inningsSummariesById,
+          [item.inningsId]: {
+            ...prev,
+            ...item,
+            status: item.status || (item.summary ? 'COMPLETED' : prev?.status || 'PENDING'),
+          },
+        },
       };
     }
     case 'LOAD_OLDER_START':

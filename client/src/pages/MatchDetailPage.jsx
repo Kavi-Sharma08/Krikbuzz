@@ -6,6 +6,7 @@ import { BowlingScorecard } from '../components/BowlingScorecard.jsx';
 import { ChatPanel } from '../components/ChatPanel.jsx';
 import { CommentaryFeed } from '../components/CommentaryFeed.jsx';
 import { ExtrasSummary } from '../components/ExtrasSummary.jsx';
+import { InningsSummaryCard } from '../components/InningsSummaryCard.jsx';
 import { LeaderboardPanel } from '../components/LeaderboardPanel.jsx';
 import { LiveScoreHeader } from '../components/LiveScoreHeader.jsx';
 import { LoginPromptCard } from '../components/LoginPromptCard.jsx';
@@ -36,6 +37,7 @@ export function MatchDetailPage({
     scorecardInnings,
     balls,
     commentaryBySeq,
+    inningsSummariesById,
     hasOlderBalls,
     loadingOlder,
     loading,
@@ -322,6 +324,12 @@ export function MatchDetailPage({
         {activeTab === 'scorecard' &&
           (displayedInnings ? (
             <div className="space-y-5">
+              <InningsSummaryCard
+                matchId={matchId}
+                inningsList={innings}
+                displayedInnings={displayedInnings}
+                inningsSummariesById={inningsSummariesById}
+              />
               <BattingScorecard
                 battingTeam={displayedInnings.battingTeam}
                 rows={activeScorecard?.batting}

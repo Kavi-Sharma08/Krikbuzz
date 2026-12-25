@@ -194,6 +194,20 @@ export function createLiveMatchController({
         return;
       }
 
+      if (payload?.type === 'innings_summary' && payload.inningsId) {
+        dispatch({
+          type: 'UPSERT_INNINGS_SUMMARY',
+          payload: {
+            matchId: payload.matchId,
+            inningsId: payload.inningsId,
+            status: 'COMPLETED',
+            summary: payload.summary,
+            generatedAt: payload.generatedAt,
+          },
+        });
+        return;
+      }
+
       if (payload?.type === 'ball' && payload.data) {
         processingChain = processingChain
           .then(() => applyIncomingEvent(payload.data))
@@ -261,9 +275,40 @@ export function createLiveMatchController({
         balls.length > 0 ? balls[balls.length - 1].seq : match.lastSeq || 0;
       setLastSeq(latestSeq);
 
+      const completedInnings = (match.innings || []).filter(
+        (inn) =>
+          inn.wickets >= MAX_WICKETS_PER_INNINGS ||
+          inn.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS
+      );
+
+      let inningsSummariesById = {};
+      if (api.getInningsSummary && completedInnings.length > 0) {
+        const fetched = await Promise.all(
+          completedInnings.map((inn) =>
+            api.getInningsSummary(matchId, inn.id).catch(() => null)
+          )
+        );
+        for (const item of fetched) {
+          if (item?.inningsId) {
+            inningsSummariesById[item.inningsId] = item;
+          }
+        }
+      }
+
+      if (disposed) {
+        return;
+      }
+
       dispatch({
         type: 'LOAD_SUCCESS',
-        payload: { match, balls, commentary, hasOlderBalls, scorecard },
+        payload: {
+          match,
+          balls,
+          commentary,
+          inningsSummariesById,
+          hasOlderBalls,
+          scorecard,
+        },
       });
 
       connectSocket();

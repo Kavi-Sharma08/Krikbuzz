@@ -64,6 +64,8 @@ export function createApiClient({
     getMatches: () => request('/matches'),
     getMatch: (matchId) => request(`/matches/${matchId}`),
     getMatchScorecard: (matchId) => request(`/matches/${matchId}/scorecard`),
+    getInningsSummary: (matchId, inningsId) =>
+      request(`/matches/${matchId}/innings/${inningsId}/summary`),
     getMyPredictions: (matchId) => request(`/matches/${matchId}/predictions`),
     submitPrediction: (matchId, body) =>
       request(`/matches/${matchId}/predictions`, {
