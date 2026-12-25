@@ -18,7 +18,10 @@ const envSchema = z.object({
   JWT_ISSUER: z.string().min(1).default('krikbuzz-live'),
   JWT_AUDIENCE: z.string().min(1).default('krikbuzz-client'),
   JWT_ACCESS_TOKEN_EXPIRES_IN: z.string().min(1).default('15m'),
-  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  CORS_ORIGIN: z
+    .string()
+    .min(1)
+    .default('http://localhost:5173,http://localhost:4173'),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   SIGNUP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
@@ -54,6 +57,17 @@ const envSchema = z.object({
   COMMENTARY_RETRY_BASE_MS: z.coerce.number().int().min(100).default(2000),
   ASK_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
   ASK_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  VAPID_PUBLIC_KEY: z.string().optional().default(''),
+  VAPID_PRIVATE_KEY: z.string().optional().default(''),
+  VAPID_SUBJECT: z
+    .string()
+    .optional()
+    .default('mailto:admin@krikbuzz.live')
+    .refine(
+      (val) =>
+        !val || val.startsWith('mailto:') || val.startsWith('https://') || val.startsWith('http://'),
+      'VAPID_SUBJECT must start with mailto:, https://, or http://'
+    ),
 });
 
 const parsed = envSchema.safeParse(process.env);
