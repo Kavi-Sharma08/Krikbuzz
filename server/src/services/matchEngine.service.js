@@ -8,6 +8,7 @@ import {
 import { AppError } from '../utils/errors.js';
 import { settleOverPredictions } from './prediction.service.js';
 import { scheduleBallCommentary } from './commentary.service.js';
+import { scheduleInningsSummary } from './inningsSummary.service.js';
 
 const MAX_WICKETS = 10;
 const BALLS_PER_OVER = 6;
@@ -505,6 +506,7 @@ export async function processBallEvent(input) {
         ballEvent,
         innings: updatedInnings,
         settlements,
+        isInningsComplete,
       };
     },
     { maxWait: 30000, timeout: 30000 }
@@ -516,6 +518,9 @@ export async function processBallEvent(input) {
       publishOverSettled(settlement);
     }
     scheduleBallCommentary(result.ballEvent);
+    if (result.isInningsComplete) {
+      scheduleInningsSummary(matchId, inningsId);
+    }
   } catch (error) {
     console.error(`[MatchEngine] Failed to publish event: ${error.message}`);
   }
