@@ -85,5 +85,83 @@ Krikbuzz/
 
 ## Running Tests
 
-- **Backend:** From `server/`, run `npm run test:engine`, `npm run test:scorecard`, `npm run test:realtime`, `npm run test:auth`, `npm run test:predictions`, `npm run test:chat`, `npm run test:commentary`, `npm run test:ask`.
+- **Backend:** From `server/`, run `npm run test:engine`, `npm run test:scorecard`, `npm run test:realtime`, `npm run test:auth`, `npm run test:predictions`, `npm run test:chat`, `npm run test:commentary`, `npm run test:summary`, `npm run test:ask`.
 - **Frontend:** From `client/`, run `npm test`, `npm run build`, and `npm run lint`.
+
+## Progressive Web App (PWA) & Offline Scorecard
+
+Krikbuzz Live is an installable PWA powered by `vite-plugin-pwa` (Workbox) with safe prompt-based service worker updates.
+
+### Testing the PWA Locally
+Service workers run in production builds (and on `localhost` over HTTP):
+```bash
+cd client
+npm run build
+npm run preview
+```
+Open the preview URL (e.g., `http://localhost:4173/matches`).
+
+### Installing the App
+- **Android / Desktop (Chrome, Edge):** Click **Install App** in the header (or the browser address-bar install icon) when prompted.
+- **iOS (Safari):** Open the site in Safari, tap the **Share** button, and select **Add to Home Screen** (`beforeinstallprompt` is not supported on iOS Safari).
+
+### Testing Offline Scorecard Behaviour
+1. While online, open `/matches` and click into a match (e.g., India vs Australia) so its public scorecard is cached.
+2. Open browser DevTools -> **Network** -> switch throttling to **Offline** (or **Application -> Service Workers -> Offline**).
+3. Reload the match page: the app shell loads from the service worker cache and displays the last saved scorecard with an **"Offline — showing last saved score"** banner and timestamp.
+4. Opening a match ID that was never viewed online displays an explicit offline empty state.
+
+### What Is Cached vs. Not Cached
+- **Cached:** Static app shell assets (`JS`, `CSS`, `HTML`, icons, fonts) and public match/scorecard snapshots (`localStorage`, max 10 matches, 24-hour TTL).
+- **Never Cached:** `/api/auth/*`, JWT tokens, user profiles, predictions, chat messages, Ask the Match, admin endpoints, or any non-`GET` / error responses.
+
+### Deployment Notes
+- Production PWA installation and service workers require **HTTPS**.
+- `client/vercel.json` configures SPA rewrites and `Service-Worker-Allowed: /` + `no-cache` headers for `/sw.js`.
+
+## Web Push Wicket Notifications (VAPID)
+
+Authenticated users can opt in to receive **Web Push notifications whenever a wicket falls** in a live match, even when the app is in the background or closed (subject to browser/OS push support).
+
+### Generating VAPID Keys
+```bash
+cd server
+npx web-push generate-vapid-keys
+```
+Add the generated keys to `server/.env`:
+```env
+VAPID_PUBLIC_KEY=<generated-public-key>
+VAPID_PRIVATE_KEY=<generated-private-key>
+VAPID_SUBJECT=mailto:admin@krikbuzz.live
+```
+- `VAPID_PRIVATE_KEY` stays strictly on the backend and is never exposed to the client.
+- If VAPID keys are omitted in local development, the rest of the server starts normally with wicket push disabled.
+
+### How It Works
+- **Opt-in & Storage:** Users click **Enable Wicket Notifications** on their Profile page. The browser subscribes via `PushManager.subscribe()` and saves the subscription to PostgreSQL (`PushSubscription`), keyed per `endpoint` and `userId`.
+- **Wicket Detection & Idempotency:** After `MatchEngine` commits a `BallEvent` with a non-null `dismissalType`, `notification.service.js` builds a deterministic `notificationId` (`<matchId>-<inningsId>-<seq>`) and records each `(notificationId, subscriptionId)` in `NotificationDelivery` so duplicate events/retries never re-notify the same device. Expired `404`/`410` subscriptions are automatically pruned.
+- **Service Worker:** `client/public/sw-push.js` (imported into `/sw.js`) handles `push` and `notificationclick` events, navigating safely to `/matches/:matchId`.
+
+### Manual End-to-End Testing
+1. Configure valid `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env`.
+2. Start backend (`cd server && npm run dev`) and frontend (`cd client && npm run build && npm run preview` on `http://localhost:4173`, or `npm run dev` on `http://localhost:5173`).
+3. Sign in, open **Profile**, and click **Enable Wicket Notifications** (grant browser permission).
+4. Put the tab/PWA in the background and wait for or trigger a wicket delivery via the simulator; click the notification to jump directly to the match.
+5. Click **Disable Notifications** on Profile to verify unsubscription.
+
+### Limitations
+- iOS Safari supports Web Push only when the site is added to the Home Screen (iOS 16.4+).
+- Background delivery when the browser is fully closed depends on OS/browser push-service support.
+
+## In-App Notification Centre
+
+Alongside browser Web Push, Krikbuzz Live includes a persistent **In-App Notification Centre** (bell icon in the navbar) that works independently of browser notification permissions.
+
+- **Database Model:** `InAppNotification` stores per-user wicket notifications with a composite uniqueness constraint (`userId + matchId + inningsId + ballEventSeq + type`) and descending `(userId, createdAt, id)` indexes.
+- **REST Endpoints (Cursor-Paginated, max `limit=20`):**
+  - `GET /api/notifications/in-app?cursor=<id>&limit=10` — returns `{ notifications, nextCursor, hasMore, unreadCount }`.
+  - `GET /api/notifications/in-app/unread-count` — returns `{ unreadCount }`.
+  - `PATCH /api/notifications/in-app/:id/read` — marks one notification read.
+  - `PATCH /api/notifications/in-app/read-all` — marks all notifications read.
+  - `DELETE /api/notifications/in-app/:id` — deletes a notification.
+- **WebSocket Delivery:** Authenticated `/ws/notifications?token=<jwt>` emits `{ type: "notification:new", data: notification }` only to the recipient user's connected tabs, prepending to the notification list and updating the unread badge in real time.
