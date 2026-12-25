@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import { useAuth } from './auth/useAuth.js';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
+import { NotificationBell } from './components/NotificationBell.jsx';
+import { NotificationSettingsCard } from './components/NotificationSettingsCard.jsx';
+import { PwaStatusBar } from './components/PwaStatusBar.jsx';
+import { useConnectivity } from './pwa/useConnectivity.js';
+import { usePwaInstall } from './pwa/usePwaInstall.js';
+import { useServiceWorkerUpdate } from './pwa/useServiceWorkerUpdate.js';
 import { AdminPage } from './pages/AdminPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { MatchCenterPage } from './pages/MatchCenterPage.jsx';
@@ -49,12 +55,25 @@ function ProfilePage() {
           Refresh Session
         </button>
       </div>
+      <NotificationSettingsCard />
     </div>
   );
 }
 
 function AppShell() {
   const { isAuthenticated, user, logout } = useAuth();
+  const { isOnline, justReconnected } = useConnectivity();
+  const {
+    canInstall,
+    showIosHelp,
+    setShowIosHelp,
+    triggerInstall,
+  } = usePwaInstall();
+  const {
+    showUpdateBanner,
+    applyUpdate,
+    dismissUpdate,
+  } = useServiceWorkerUpdate();
   const [locationState, setLocationState] = useState(() =>
     parseLocation(window.location.pathname, window.location.search)
   );
@@ -118,6 +137,15 @@ function AppShell() {
           </button>
 
           <nav className="flex flex-wrap items-center gap-2 text-xs font-bold sm:gap-3 sm:text-sm">
+            {canInstall && (
+              <button
+                type="button"
+                onClick={triggerInstall}
+                className="kb-btn bg-[#FFC700] px-3 py-1.5 text-[#11150C]"
+              >
+                Install App
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate('matches')}
@@ -127,6 +155,9 @@ function AppShell() {
             </button>
             {isAuthenticated ? (
               <>
+                <NotificationBell
+                  onNavigateMatch={(id) => navigate('matchDetail', id)}
+                />
                 <button
                   type="button"
                   onClick={() => navigate('profile')}
@@ -178,6 +209,16 @@ function AppShell() {
           </nav>
         </div>
       </header>
+
+      <PwaStatusBar
+        isOnline={isOnline}
+        justReconnected={justReconnected}
+        showUpdateBanner={showUpdateBanner}
+        onApplyUpdate={applyUpdate}
+        onDismissUpdate={dismissUpdate}
+        showIosHelp={showIosHelp}
+        onCloseIosHelp={() => setShowIosHelp(false)}
+      />
 
       <main className="pb-12">
         {route === 'matches' && (

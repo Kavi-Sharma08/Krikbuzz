@@ -104,6 +104,35 @@ export function createApiClient({
         method: 'POST',
         body: JSON.stringify({ question }),
       }),
+    getPushVapidPublicKey: () => request('/notifications/vapid-public-key'),
+    subscribePush: (subscription) =>
+      request('/notifications/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription }),
+      }),
+    unsubscribePush: (endpoint) =>
+      request('/notifications/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      }),
+    getMyPushSubscriptions: () => request('/notifications/subscriptions'),
+    getInAppNotifications: ({ cursor = null, limit = 10, unreadOnly = false } = {}) => {
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (cursor) {
+        qs.set('cursor', cursor);
+      }
+      if (unreadOnly) {
+        qs.set('unreadOnly', 'true');
+      }
+      return request(`/notifications/in-app?${qs.toString()}`);
+    },
+    getInAppUnreadCount: () => request('/notifications/in-app/unread-count'),
+    markInAppNotificationRead: (id) =>
+      request(`/notifications/in-app/${id}/read`, { method: 'PATCH' }),
+    markAllInAppNotificationsRead: () =>
+      request('/notifications/in-app/read-all', { method: 'PATCH' }),
+    deleteInAppNotification: (id) =>
+      request(`/notifications/in-app/${id}`, { method: 'DELETE' }),
     async getAllMatchBallsSince(matchId, since = 0, limit = 200) {
       const collected = [];
       let cursor = since;
