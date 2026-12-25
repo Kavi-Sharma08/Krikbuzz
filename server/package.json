@@ -18,6 +18,7 @@
     "test:predictions": "node --test tests/prediction.integration.test.js",
     "test:chat": "node --test tests/chat.integration.test.js",
     "test:commentary": "node --test tests/commentary.integration.test.js",
+    "test:summary": "node --test tests/inningsSummary.integration.test.js",
     "test:ask": "node --test tests/askMatch.integration.test.js",
     "admin:promote": "node src/scripts/promoteAdmin.js",
     "cleanup:tests": "node src/scripts/cleanupTestMatches.js",
