@@ -5,6 +5,7 @@ import {
   subscribeToMatchBalls,
   subscribeToMatchChat,
   subscribeToMatchCommentary,
+  subscribeToMatchInningsSummaries,
   subscribeToMatchSettlements,
 } from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
@@ -171,6 +172,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     let unsubscribeSettlement = null;
     let unsubscribeChat = null;
     let unsubscribeCommentary = null;
+    let unsubscribeSummary = null;
 
     const clientEntry = {
       ws,
@@ -196,6 +198,10 @@ export function attachMatchWebSocket(httpServer, options = {}) {
         if (unsubscribeCommentary) {
           unsubscribeCommentary();
           unsubscribeCommentary = null;
+        }
+        if (unsubscribeSummary) {
+          unsubscribeSummary();
+          unsubscribeSummary = null;
         }
         clients.delete(clientEntry);
       },
@@ -322,6 +328,24 @@ export function attachMatchWebSocket(httpServer, options = {}) {
           return;
         }
         sendJson(ws, { type: 'commentary', data: commentary });
+      });
+    });
+
+    unsubscribeSummary = subscribeToMatchInningsSummaries(matchId, (summaryEvent) => {
+      if (state === 'CLOSED') {
+        return;
+      }
+      enqueue(() => {
+        if (state === 'CLOSED') {
+          return;
+        }
+        sendJson(ws, {
+          type: 'innings_summary',
+          matchId: summaryEvent.matchId,
+          inningsId: summaryEvent.inningsId,
+          summary: summaryEvent.summary,
+          generatedAt: summaryEvent.generatedAt,
+        });
       });
     });
 

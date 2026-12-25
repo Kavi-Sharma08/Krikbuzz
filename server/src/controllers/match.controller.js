@@ -23,6 +23,7 @@ import {
   backfillMatchCommentary,
   getMatchCommentary,
 } from '../services/commentary.service.js';
+import { getInningsSummary } from '../services/inningsSummary.service.js';
 import { askMatchQuestion } from '../services/askMatch.service.js';
 import { runSimulationStep } from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
@@ -129,6 +130,12 @@ export async function triggerCommentaryBackfill(req, res) {
     batchSize,
   });
   return sendSuccess(res, result, 202);
+}
+
+export async function getMatchInningsSummary(req, res) {
+  const { id, inningsId } = req.params;
+  const result = await getInningsSummary(id, inningsId);
+  return sendSuccess(res, result);
 }
 
 export async function askMatch(req, res) {

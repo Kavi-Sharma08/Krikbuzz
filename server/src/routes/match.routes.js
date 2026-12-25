@@ -10,6 +10,7 @@ import {
   getMatchChat,
   getMatchDetails,
   getMatches,
+  getMatchInningsSummary,
   getMatchPredictionContext,
   getMyMatchPredictions,
   getOvers,
@@ -29,6 +30,11 @@ const router = Router();
 
 const matchIdParamSchema = z.object({
   id: z.string().uuid('Match ID must be a valid UUID'),
+});
+
+const matchInningsParamSchema = z.object({
+  id: z.string().uuid('Match ID must be a valid UUID'),
+  inningsId: z.string().uuid('Innings ID must be a valid UUID'),
 });
 
 const nonNegativeIntQuery = (defaultValue, min, max) =>
@@ -185,6 +191,11 @@ router.get(
   validate(matchIdParamSchema, 'params'),
   validate(ballsQuerySchema, 'query'),
   getMatchBalls
+);
+router.get(
+  '/:id/innings/:inningsId/summary',
+  validate(matchInningsParamSchema, 'params'),
+  getMatchInningsSummary
 );
 router.get(
   '/:id/commentary',

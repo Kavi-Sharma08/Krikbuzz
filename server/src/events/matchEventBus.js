@@ -19,6 +19,10 @@ function commentaryChannel(matchId) {
   return `commentary:${matchId}`;
 }
 
+function inningsSummaryChannel(matchId) {
+  return `innings_summary:${matchId}`;
+}
+
 export function publishBallEvent(ballEvent) {
   if (!ballEvent?.matchId) {
     return;
@@ -73,6 +77,21 @@ export function publishCommentaryReady(commentary) {
 
 export function subscribeToMatchCommentary(matchId, listener) {
   const channel = commentaryChannel(matchId);
+  emitter.on(channel, listener);
+  return () => {
+    emitter.off(channel, listener);
+  };
+}
+
+export function publishInningsSummaryReady(summaryEvent) {
+  if (!summaryEvent?.matchId) {
+    return;
+  }
+  emitter.emit(inningsSummaryChannel(summaryEvent.matchId), summaryEvent);
+}
+
+export function subscribeToMatchInningsSummaries(matchId, listener) {
+  const channel = inningsSummaryChannel(matchId);
   emitter.on(channel, listener);
   return () => {
     emitter.off(channel, listener);
