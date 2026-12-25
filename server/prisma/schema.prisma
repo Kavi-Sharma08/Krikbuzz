@@ -77,8 +77,10 @@ model User {
   tokenVersion Int           @default(0)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
-  predictions  Prediction[]
-  chatMessages ChatMessage[]
+  predictions        Prediction[]
+  chatMessages       ChatMessage[]
+  pushSubscriptions  PushSubscription[]
+  inAppNotifications InAppNotification[]
 }
 
 model Player {
@@ -136,7 +138,8 @@ model Match {
   matchPlayers     MatchPlayer[]
   ballEvents       BallEvent[]
   chatMessages     ChatMessage[]
-  inningsSummaries InningsSummary[]
+  inningsSummaries   InningsSummary[]
+  inAppNotifications InAppNotification[]
 
   @@index([status])
 }
@@ -266,4 +269,53 @@ model InningsSummary {
   @@unique([inningsId, matchId])
   @@index([status, nextAttemptAt])
   @@index([matchId])
+}
+
+model PushSubscription {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          String                 @db.Uuid
+  endpoint        String                 @unique
+  p256dh          String
+  auth            String
+  userAgent       String?
+  lastDeliveredAt DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries      NotificationDelivery[]
+
+  @@index([userId])
+}
+
+model NotificationDelivery {
+  id             String           @id @default(uuid()) @db.Uuid
+  notificationId String
+  subscriptionId String           @db.Uuid
+  status         String
+  lastError      String?
+  createdAt      DateTime         @default(now())
+  subscription   PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, subscriptionId])
+  @@index([notificationId])
+}
+
+model InAppNotification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  matchId      String    @db.Uuid
+  inningsId    String    @db.Uuid
+  ballEventSeq Int
+  type         String    @default("WICKET")
+  title        String
+  message      String
+  isRead       Boolean   @default(false)
+  readAt       DateTime?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match        Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId, inningsId, ballEventSeq, type])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, isRead, createdAt(sort: Desc)])
 }
