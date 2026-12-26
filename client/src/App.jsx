@@ -20,7 +20,19 @@ import {
 } from './utils/routing.js';
 
 function ProfilePage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logoutAll } = useAuth();
+  const [busyLogoutAll, setBusyLogoutAll] = useState(false);
+
+  async function handleLogoutAll() {
+    if (busyLogoutAll) return;
+    setBusyLogoutAll(true);
+    try {
+      await logoutAll();
+    } finally {
+      setBusyLogoutAll(false);
+    }
+  }
+
   return (
     <div className="mx-auto mt-8 max-w-md px-4">
       <div className="kb-card p-6">
@@ -47,13 +59,23 @@ function ProfilePage() {
             <dd className="font-extrabold text-[#11150C]">{user?.role}</dd>
           </div>
         </dl>
-        <button
-          type="button"
-          onClick={refreshUser}
-          className="kb-btn mt-4 bg-white px-3 py-2 text-xs font-extrabold uppercase"
-        >
-          Refresh Session
-        </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={refreshUser}
+            className="kb-btn bg-white px-3 py-2 text-xs font-extrabold uppercase"
+          >
+            Refresh Session
+          </button>
+          <button
+            type="button"
+            disabled={busyLogoutAll}
+            onClick={handleLogoutAll}
+            className="kb-btn bg-[#E63946] px-3 py-2 text-xs font-extrabold uppercase text-white disabled:opacity-50"
+          >
+            {busyLogoutAll ? 'Signing Out...' : 'Sign Out All Devices'}
+          </button>
+        </div>
       </div>
       <NotificationSettingsCard />
     </div>
@@ -61,7 +83,7 @@ function ProfilePage() {
 }
 
 function AppShell() {
-  const { isAuthenticated, user, logout } = useAuth();
+  const { isAuthenticated, isResolving, user, logout } = useAuth();
   const { isOnline, justReconnected } = useConnectivity();
   const {
     canInstall,
@@ -153,7 +175,11 @@ function AppShell() {
             >
               Matches
             </button>
-            {isAuthenticated ? (
+            {isResolving ? (
+              <span className="border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-1.5 text-xs font-bold uppercase">
+                Checking session...
+              </span>
+            ) : isAuthenticated ? (
               <>
                 <NotificationBell
                   onNavigateMatch={(id) => navigate('matchDetail', id)}
@@ -250,12 +276,20 @@ function AppShell() {
           </ProtectedRoute>
         )}
         {route === 'profile' && (
-          <ProtectedRoute route="profile" onNavigate={navigate}>
+          <ProtectedRoute
+            route="profile"
+            onNavigate={navigate}
+            onRequireAuth={handleRequireAuth}
+          >
             <ProfilePage />
           </ProtectedRoute>
         )}
         {route === 'admin' && (
-          <ProtectedRoute route="admin" onNavigate={navigate}>
+          <ProtectedRoute
+            route="admin"
+            onNavigate={navigate}
+            onRequireAuth={handleRequireAuth}
+          >
             <AdminPage />
           </ProtectedRoute>
         )}

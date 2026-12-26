@@ -5,14 +5,60 @@ const DEFAULT_API_BASE =
 export function createApiClient({
   baseUrl = DEFAULT_API_BASE,
   getToken = () => null,
+  onTokenRefreshed = () => {},
   onUnauthorized = () => {},
   fetchImpl = fetch,
 } = {}) {
+  let inflightRefreshPromise = null;
+
+  async function refreshAccessToken() {
+    if (inflightRefreshPromise) {
+      return inflightRefreshPromise;
+    }
+
+    inflightRefreshPromise = (async () => {
+      const response = await fetchImpl(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.data?.token) {
+        const message = payload?.error?.message || `Refresh failed (${response.status})`;
+        const error = new Error(message);
+        error.status = response.status;
+        error.code = payload?.error?.code || 'REFRESH_FAILED';
+        throw error;
+      }
+
+      onTokenRefreshed(payload.data);
+      return payload.data;
+    })().finally(() => {
+      inflightRefreshPromise = null;
+    });
+
+    return inflightRefreshPromise;
+  }
+
   async function request(path, options = {}) {
-    const token = getToken();
+    const {
+      skipAuthRefresh = false,
+      skipAuthReset = false,
+      _retried = false,
+      _overrideToken = null,
+      headers: customHeaders,
+      ...fetchOptions
+    } = options;
+
+    const token = _overrideToken ?? getToken();
     const headers = {
       'Content-Type': 'application/json',
-      ...(options.headers || {}),
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(customHeaders || {}),
     };
 
     if (token) {
@@ -20,13 +66,29 @@ export function createApiClient({
     }
 
     const response = await fetchImpl(`${baseUrl}${path}`, {
-      ...options,
+      ...fetchOptions,
+      credentials: 'include',
       headers,
     });
 
     const payload = await response.json().catch(() => null);
 
-    if (response.status === 401 && token && !options.skipAuthReset) {
+    if (response.status === 401 && token && !skipAuthRefresh && !_retried) {
+      try {
+        const refreshed = await refreshAccessToken();
+        if (refreshed?.token) {
+          return request(path, {
+            ...options,
+            _retried: true,
+            _overrideToken: refreshed.token,
+          });
+        }
+      } catch {
+        if (!skipAuthReset) {
+          onUnauthorized();
+        }
+      }
+    } else if (response.status === 401 && token && !skipAuthReset) {
       onUnauthorized();
     }
 
@@ -47,17 +109,26 @@ export function createApiClient({
       request('/auth/signup', {
         method: 'POST',
         body: JSON.stringify(body),
+        skipAuthRefresh: true,
         skipAuthReset: true,
       }),
     login: (body) =>
       request('/auth/login', {
         method: 'POST',
         body: JSON.stringify(body),
+        skipAuthRefresh: true,
         skipAuthReset: true,
       }),
+    refreshSession: () => refreshAccessToken(),
     getMe: () => request('/auth/me'),
     logout: () =>
       request('/auth/logout', {
+        method: 'POST',
+        skipAuthRefresh: true,
+        skipAuthReset: true,
+      }),
+    logoutAll: () =>
+      request('/auth/logout-all', {
         method: 'POST',
         skipAuthReset: true,
       }),

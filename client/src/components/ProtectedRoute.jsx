@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import { evaluateRouteAccess } from '../auth/authState.js';
 
-export function ProtectedRoute({ route, onNavigate, children }) {
+export function ProtectedRoute({ route, onNavigate, onRequireAuth, children }) {
   const { status, user } = useAuth();
   const access = evaluateRouteAccess({ route, status, user });
 
@@ -13,12 +13,24 @@ export function ProtectedRoute({ route, onNavigate, children }) {
       access.redirectTo &&
       access.redirectTo !== route
     ) {
-      onNavigate(access.redirectTo);
+      if (access.redirectTo === 'login' && onRequireAuth) {
+        onRequireAuth('login', { route });
+      } else {
+        onNavigate(access.redirectTo);
+      }
     }
-  }, [access.allowed, access.waiting, access.redirectTo, route, onNavigate]);
+  }, [access.allowed, access.waiting, access.redirectTo, route, onNavigate, onRequireAuth]);
 
   if (access.waiting) {
-    return <p className="p-6 text-sm font-bold">Checking session...</p>;
+    return (
+      <div className="mx-auto mt-10 max-w-md px-4">
+        <div className="kb-card p-6 text-center">
+          <p className="font-display text-sm font-extrabold uppercase tracking-wide text-[#11150C]">
+            Checking session...
+          </p>
+        </div>
+      </div>
+    );
   }
 
   if (!access.allowed) {

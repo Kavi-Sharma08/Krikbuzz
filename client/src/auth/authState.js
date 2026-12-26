@@ -5,6 +5,13 @@ export const INITIAL_AUTH_STATE = {
   sessionExpired: false,
 };
 
+export const RESOLVING_AUTH_STATE = {
+  token: null,
+  user: null,
+  status: 'resolving',
+  sessionExpired: false,
+};
+
 export function authReducer(state, action) {
   switch (action.type) {
     case 'RESOLVING':
@@ -46,16 +53,16 @@ export function authReducer(state, action) {
 }
 
 export function evaluateRouteAccess({ route, status, user }) {
+  if (status === 'resolving' && (route === 'login' || route === 'signup' || route === 'profile' || route === 'admin')) {
+    return { allowed: false, waiting: true };
+  }
+
   const publicRoutes = new Set(['matches', 'matchDetail', 'login', 'signup']);
   if (publicRoutes.has(route)) {
     if (status === 'authenticated' && (route === 'login' || route === 'signup')) {
       return { allowed: false, redirectTo: 'matches', reason: 'ALREADY_AUTHENTICATED' };
     }
     return { allowed: true };
-  }
-
-  if (status === 'resolving') {
-    return { allowed: false, waiting: true };
   }
 
   if (status !== 'authenticated' || !user) {

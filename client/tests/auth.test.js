@@ -89,4 +89,59 @@ describe('Frontend authentication state and route guards', () => {
       sessionExpired: false,
     });
   });
+
+  test('Test 42: concurrent 401s share a single refresh call and retry requests', async () => {
+    let currentToken = 'expired-jwt';
+    let refreshCalls = 0;
+
+    const api = createApiClient({
+      baseUrl: 'http://localhost:5000/api',
+      getToken: () => currentToken,
+      onTokenRefreshed: (data) => {
+        currentToken = data.token;
+      },
+      fetchImpl: async (url, options) => {
+        if (url.endsWith('/auth/refresh')) {
+          refreshCalls += 1;
+          return new Response(
+            JSON.stringify({
+              success: true,
+              data: { token: 'fresh-jwt', user: { id: 'u1', role: 'FAN' } },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        if (options.headers.Authorization === 'Bearer expired-jwt') {
+          return new Response(
+            JSON.stringify({ success: false, error: { message: 'Token expired' } }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({ success: true, data: { user: { id: 'u1', role: 'FAN' } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    });
+
+    const [r1, r2, r3] = await Promise.all([api.getMe(), api.getMe(), api.getMe()]);
+    assert.equal(refreshCalls, 1);
+    assert.equal(r1.user.id, 'u1');
+    assert.equal(r2.user.id, 'u1');
+    assert.equal(r3.user.id, 'u1');
+    assert.equal(currentToken, 'fresh-jwt');
+  });
+
+  test('Test 43: resolving status waits on login and protected routes', () => {
+    assert.deepEqual(
+      evaluateRouteAccess({ route: 'profile', status: 'resolving', user: null }),
+      { allowed: false, waiting: true }
+    );
+    assert.deepEqual(
+      evaluateRouteAccess({ route: 'login', status: 'resolving', user: null }),
+      { allowed: false, waiting: true }
+    );
+  });
 });
