@@ -19,20 +19,123 @@ export function isPushSupported(win = globalThis) {
   );
 }
 
+async function resolveServiceWorkerRegistration(serviceWorker, timeoutMs = 5000) {
+  if (!serviceWorker) {
+    return null;
+  }
+
+  let registration =
+    typeof serviceWorker.getRegistration === 'function'
+      ? await serviceWorker.getRegistration()
+      : null;
+
+  if (!registration && serviceWorker.ready) {
+    registration = await Promise.race([
+      serviceWorker.ready,
+      new Promise((_, reject) =>
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                'Service worker is not active yet. Please reload the page and try again.'
+              )
+            ),
+          timeoutMs
+        )
+      ),
+    ]);
+  }
+
+  return registration || null;
+}
+
 export async function getCurrentPushSubscription(
   serviceWorker = globalThis?.navigator?.serviceWorker
 ) {
   if (!serviceWorker) {
     return null;
   }
-  const registration =
-    typeof serviceWorker.getRegistration === 'function'
-      ? await serviceWorker.getRegistration()
-      : await serviceWorker.ready;
+  const registration = await resolveServiceWorkerRegistration(serviceWorker, 3000).catch(
+    () => null
+  );
   if (!registration?.pushManager) {
     return null;
   }
   return registration.pushManager.getSubscription();
+}
+
+export async function restorePushSubscriptionState({
+  api,
+  supported = isPushSupported(),
+  NotificationApi = globalThis.Notification,
+  serviceWorker = globalThis?.navigator?.serviceWorker,
+} = {}) {
+  if (!supported || !NotificationApi || !serviceWorker) {
+    return {
+      status: 'unsupported',
+      permission: 'unsupported',
+      isSubscribed: false,
+    };
+  }
+
+  const permission = NotificationApi.permission;
+  if (permission === 'denied') {
+    return {
+      status: 'blocked',
+      permission: 'denied',
+      isSubscribed: false,
+    };
+  }
+
+  try {
+    const [browserSub, serverRes] = await Promise.all([
+      getCurrentPushSubscription(serviceWorker),
+      api.getMyPushSubscriptions(),
+    ]);
+
+    const serverEndpoints = new Set(
+      (serverRes?.subscriptions || []).map((s) => s.endpoint)
+    );
+
+    if (browserSub?.endpoint) {
+      if (serverEndpoints.has(browserSub.endpoint)) {
+        return {
+          status: 'enabled',
+          permission,
+          isSubscribed: true,
+          endpoint: browserSub.endpoint,
+        };
+      }
+
+      if (permission === 'granted') {
+        const json =
+          typeof browserSub.toJSON === 'function'
+            ? browserSub.toJSON()
+            : browserSub;
+        await api.subscribePush(json);
+        return {
+          status: 'enabled',
+          permission,
+          isSubscribed: true,
+          endpoint: browserSub.endpoint,
+          reconciled: true,
+        };
+      }
+    }
+
+    return {
+      status: 'not_enabled',
+      permission,
+      isSubscribed: false,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      permission,
+      isSubscribed: false,
+      error: err?.message || 'Unable to verify notification subscription state.',
+    };
+  }
 }
 
 export async function enableWicketNotifications({
@@ -63,27 +166,11 @@ export async function enableWicketNotifications({
     throw new Error('Server push public key is unavailable.');
   }
 
-  let registration =
-    typeof serviceWorker.getRegistration === 'function'
-      ? await serviceWorker.getRegistration()
-      : null;
-
-  if (!registration) {
-    registration = await Promise.race([
-      serviceWorker.ready,
-      new Promise((_, reject) =>
-        setTimeout(
-          () =>
-            reject(
-              new Error(
-                'Service worker is not active yet. Please reload the page and try again.'
-              )
-            ),
-          5000
-        )
-      ),
-    ]);
+  const registration = await resolveServiceWorkerRegistration(serviceWorker, 5000);
+  if (!registration?.pushManager) {
+    throw new Error('Service worker is not active yet. Please reload the page and try again.');
   }
+
   let subscription = await registration.pushManager.getSubscription();
 
   if (!subscription) {
@@ -106,11 +193,17 @@ export async function disableWicketNotifications({
   api,
   serviceWorker = globalThis?.navigator?.serviceWorker,
 } = {}) {
-  if (!serviceWorker?.ready) {
+  if (!serviceWorker) {
     return { unsubscribed: false };
   }
 
-  const registration = await serviceWorker.ready;
+  const registration = await resolveServiceWorkerRegistration(serviceWorker, 3000).catch(
+    () => null
+  );
+  if (!registration?.pushManager) {
+    return { unsubscribed: false };
+  }
+
   const subscription = await registration.pushManager.getSubscription();
   if (!subscription) {
     return { unsubscribed: false };

@@ -8,6 +8,7 @@ import {
   disableWicketNotifications,
   enableWicketNotifications,
   isPushSupported,
+  restorePushSubscriptionState,
   urlBase64ToUint8Array,
 } from '../src/pwa/pushNotifications.js';
 
@@ -271,5 +272,99 @@ describe('Frontend & Service Worker — Web Push wicket notifications', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test('restorePushSubscriptionState restores enabled, reconciles missing backend, ignores other devices, and handles blocked/error', async () => {
+    const localSub = {
+      endpoint: 'https://push.example.com/device-this',
+      toJSON: () => ({
+        endpoint: 'https://push.example.com/device-this',
+        keys: { p256dh: 'p', auth: 'a' },
+      }),
+    };
+
+    const swWithSub = {
+      getRegistration: async () => ({
+        pushManager: { getSubscription: async () => localSub },
+      }),
+    };
+    const swWithoutSub = {
+      getRegistration: async () => ({
+        pushManager: { getSubscription: async () => null },
+      }),
+    };
+
+    // 1. Matches backend -> enabled
+    const enabledRes = await restorePushSubscriptionState({
+      supported: true,
+      NotificationApi: { permission: 'granted' },
+      serviceWorker: swWithSub,
+      api: {
+        getMyPushSubscriptions: async () => ({
+          subscriptions: [{ endpoint: 'https://push.example.com/device-this' }],
+        }),
+      },
+    });
+    assert.equal(enabledRes.status, 'enabled');
+
+    // 2. Local sub exists with granted permission, missing on backend -> reconciles safely without requestPermission
+    let reconciled = false;
+    let requestedPermission = false;
+    const reconciledRes = await restorePushSubscriptionState({
+      supported: true,
+      NotificationApi: {
+        permission: 'granted',
+        requestPermission: async () => {
+          requestedPermission = true;
+          return 'granted';
+        },
+      },
+      serviceWorker: swWithSub,
+      api: {
+        getMyPushSubscriptions: async () => ({ subscriptions: [] }),
+        subscribePush: async () => {
+          reconciled = true;
+        },
+      },
+    });
+    assert.equal(reconciledRes.status, 'enabled');
+    assert.equal(reconciledRes.reconciled, true);
+    assert.equal(reconciled, true);
+    assert.equal(requestedPermission, false);
+
+    // 3. Backend has OTHER device sub, local browser has none -> not_enabled
+    const otherDeviceRes = await restorePushSubscriptionState({
+      supported: true,
+      NotificationApi: { permission: 'granted' },
+      serviceWorker: swWithoutSub,
+      api: {
+        getMyPushSubscriptions: async () => ({
+          subscriptions: [{ endpoint: 'https://push.example.com/device-other' }],
+        }),
+      },
+    });
+    assert.equal(otherDeviceRes.status, 'not_enabled');
+
+    // 4. Denied -> blocked
+    const blockedRes = await restorePushSubscriptionState({
+      supported: true,
+      NotificationApi: { permission: 'denied' },
+      serviceWorker: swWithoutSub,
+      api: { getMyPushSubscriptions: async () => ({ subscriptions: [] }) },
+    });
+    assert.equal(blockedRes.status, 'blocked');
+
+    // 5. Backend error -> error
+    const errRes = await restorePushSubscriptionState({
+      supported: true,
+      NotificationApi: { permission: 'granted' },
+      serviceWorker: swWithoutSub,
+      api: {
+        getMyPushSubscriptions: async () => {
+          throw new Error('Network unavailable');
+        },
+      },
+    });
+    assert.equal(errRes.status, 'error');
   });
 });

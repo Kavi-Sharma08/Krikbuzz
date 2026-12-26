@@ -1,55 +1,74 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth.js';
 import {
   disableWicketNotifications,
   enableWicketNotifications,
-  getCurrentPushSubscription,
   isPushSupported,
+  restorePushSubscriptionState,
 } from '../pwa/pushNotifications.js';
 
+const STATUS_BADGE = {
+  enabled: { label: 'Enabled', className: 'bg-[#1FAE54] text-white' },
+  blocked: { label: 'Permission Blocked', className: 'bg-[#E63946] text-white' },
+  unsupported: { label: 'Unsupported', className: 'bg-[#FFC700] text-[#11150C]' },
+  checking: { label: 'Checking', className: 'bg-[#FFF7DB] text-[#11150C]' },
+  error: { label: 'Error', className: 'bg-[#E63946] text-white' },
+  not_enabled: { label: 'Not Enabled', className: 'bg-[#FFC700] text-[#11150C]' },
+};
+
 export function NotificationSettingsCard() {
-  const { api, isAuthenticated } = useAuth();
+  const { api, isAuthenticated, user } = useAuth();
   const supported = isPushSupported();
-  const [permission, setPermission] = useState(() =>
-    supported && typeof Notification !== 'undefined'
-      ? Notification.permission
-      : 'unsupported'
+  const [pushStatus, setPushStatus] = useState(() =>
+    !supported
+      ? 'unsupported'
+      : isAuthenticated
+      ? 'checking'
+      : 'not_enabled'
   );
-  const [isSubscribed, setIsSubscribed] = useState(false);
-  const [loading, setLoading] = useState(supported && isAuthenticated);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  const syncSubscriptionState = useCallback(async () => {
+    if (!supported) {
+      setPushStatus('unsupported');
+      return;
+    }
+    if (!isAuthenticated) {
+      setPushStatus('not_enabled');
+      return;
+    }
+
+    setPushStatus('checking');
+    setError('');
+    const result = await restorePushSubscriptionState({ api, supported });
+    setPushStatus(result.status);
+    if (result.status === 'error' && result.error) {
+      setError(result.error);
+    }
+  }, [api, isAuthenticated, supported]);
+
   useEffect(() => {
+    let cancelled = false;
     if (!supported || !isAuthenticated) {
       return undefined;
     }
-    let cancelled = false;
-    Promise.all([
-      getCurrentPushSubscription().catch(() => null),
-      api.getMyPushSubscriptions().catch(() => ({ subscriptions: [] })),
-    ])
-      .then(([browserSub, serverRes]) => {
-        if (cancelled) return;
-        const serverEndpoints = new Set(
-          (serverRes?.subscriptions || []).map((s) => s.endpoint)
-        );
-        setIsSubscribed(
-          Boolean(browserSub?.endpoint && serverEndpoints.has(browserSub.endpoint))
-        );
-        setPermission(Notification.permission);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+
+    restorePushSubscriptionState({ api, supported }).then((result) => {
+      if (cancelled) return;
+      setPushStatus(result.status);
+      if (result.status === 'error' && result.error) {
+        setError(result.error);
+      } else {
+        setError('');
+      }
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [api, isAuthenticated, supported]);
+  }, [api, isAuthenticated, supported, user?.id]);
 
   async function handleEnable() {
     if (busy) return;
@@ -57,13 +76,12 @@ export function NotificationSettingsCard() {
     setError('');
     setMessage('');
     try {
-      const res = await enableWicketNotifications({ api });
-      setPermission(res.permission);
-      setIsSubscribed(true);
+      await enableWicketNotifications({ api });
+      setPushStatus('enabled');
       setMessage('Wicket notifications enabled for this device.');
     } catch (err) {
-      if (typeof Notification !== 'undefined') {
-        setPermission(Notification.permission);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+        setPushStatus('blocked');
       }
       setError(err.message || 'Unable to enable wicket notifications.');
     } finally {
@@ -78,7 +96,7 @@ export function NotificationSettingsCard() {
     setMessage('');
     try {
       await disableWicketNotifications({ api });
-      setIsSubscribed(false);
+      setPushStatus('not_enabled');
       setMessage('Wicket notifications disabled on this device.');
     } catch (err) {
       setError(err.message || 'Unable to disable wicket notifications.');
@@ -87,6 +105,8 @@ export function NotificationSettingsCard() {
     }
   }
 
+  const badge = STATUS_BADGE[pushStatus] || STATUS_BADGE.not_enabled;
+
   return (
     <section className="kb-card mt-5 p-6" aria-label="Wicket Push Notifications">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,21 +114,9 @@ export function NotificationSettingsCard() {
           Wicket Notifications
         </h2>
         <span
-          className={`border-2 border-[#11150C] px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
-            isSubscribed
-              ? 'bg-[#1FAE54] text-white'
-              : permission === 'denied'
-              ? 'bg-[#E63946] text-white'
-              : 'bg-[#FFC700] text-[#11150C]'
-          }`}
+          className={`border-2 border-[#11150C] px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${badge.className}`}
         >
-          {!supported
-            ? 'Unsupported'
-            : isSubscribed
-            ? 'Enabled'
-            : permission === 'denied'
-            ? 'Blocked'
-            : 'Not Enabled'}
+          {badge.label}
         </span>
       </div>
 
@@ -116,13 +124,13 @@ export function NotificationSettingsCard() {
         Receive instant alerts whenever a wicket falls in a live match, even when the app is in the background.
       </p>
 
-      {!supported && (
+      {pushStatus === 'unsupported' && (
         <p className="mt-3 border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-2 text-xs font-bold text-[#11150C]">
           Push notifications are not supported by this browser.
         </p>
       )}
 
-      {supported && permission === 'denied' && (
+      {pushStatus === 'blocked' && (
         <p className="mt-3 border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-2 text-xs font-bold text-[#E63946]">
           Browser notifications are currently blocked. Allow notifications in your browser site settings to enable alerts.
         </p>
@@ -148,16 +156,7 @@ export function NotificationSettingsCard() {
 
       {supported && (
         <div className="mt-4 flex flex-wrap gap-2">
-          {!isSubscribed ? (
-            <button
-              type="button"
-              disabled={busy || loading || permission === 'denied'}
-              onClick={handleEnable}
-              className="kb-btn bg-[#1FAE54] px-4 py-2 text-xs font-extrabold uppercase text-white disabled:opacity-50"
-            >
-              {busy ? 'Enabling...' : 'Enable Wicket Notifications'}
-            </button>
-          ) : (
+          {pushStatus === 'enabled' ? (
             <button
               type="button"
               disabled={busy}
@@ -165,6 +164,29 @@ export function NotificationSettingsCard() {
               className="kb-btn bg-white px-4 py-2 text-xs font-extrabold uppercase text-[#11150C] disabled:opacity-50"
             >
               {busy ? 'Disabling...' : 'Disable Notifications'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy || pushStatus === 'checking' || pushStatus === 'blocked'}
+              onClick={handleEnable}
+              className="kb-btn bg-[#1FAE54] px-4 py-2 text-xs font-extrabold uppercase text-white disabled:opacity-50"
+            >
+              {busy
+                ? 'Enabling...'
+                : pushStatus === 'checking'
+                ? 'Checking...'
+                : 'Enable Wicket Notifications'}
+            </button>
+          )}
+          {pushStatus === 'error' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={syncSubscriptionState}
+              className="kb-btn bg-white px-4 py-2 text-xs font-extrabold uppercase text-[#11150C]"
+            >
+              Retry Check
             </button>
           )}
         </div>
