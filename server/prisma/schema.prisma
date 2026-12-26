@@ -81,6 +81,7 @@ model User {
   chatMessages       ChatMessage[]
   pushSubscriptions  PushSubscription[]
   inAppNotifications InAppNotification[]
+  sessions           Session[]
 }
 
 model Player {
@@ -318,4 +319,20 @@ model InAppNotification {
   @@unique([userId, matchId, inningsId, ballEventSeq, type])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([userId, isRead, createdAt(sort: Desc)])
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  lastUsedAt       DateTime  @default(now())
+  revokedAt        DateTime?
+  userAgent        String?
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
 }

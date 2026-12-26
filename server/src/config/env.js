@@ -18,6 +18,8 @@ const envSchema = z.object({
   JWT_ISSUER: z.string().min(1).default('krikbuzz-live'),
   JWT_AUDIENCE: z.string().min(1).default('krikbuzz-client'),
   JWT_ACCESS_TOKEN_EXPIRES_IN: z.string().min(1).default('15m'),
+  REFRESH_TOKEN_EXPIRES_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  REFRESH_COOKIE_NAME: z.string().min(1).default('kb_refresh_token'),
   CORS_ORIGIN: z
     .string()
     .min(1)
