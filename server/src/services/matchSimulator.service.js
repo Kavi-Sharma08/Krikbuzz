@@ -1,5 +1,9 @@
 import { DismissalType, MatchStatus, PlayerRole } from '@prisma/client';
 import { prisma } from '../config/database.js';
+import { env } from '../config/env.js';
+import { redisPubSub } from '../config/redis.js';
+import { publishMatchReset } from '../events/matchEventBus.js';
+import { AppError } from '../utils/errors.js';
 import { processBallEvent } from './matchEngine.service.js';
 
 export const DEMO_MATCH_KEY = 'demo';
@@ -252,15 +256,27 @@ export async function ensureDemoMatch() {
   return { match, innings: firstInnings };
 }
 
-function isInningsComplete(innings) {
-  return (
+function isInningsComplete(innings, firstInnings = null) {
+  if (
     innings.wickets >= MAX_WICKETS_PER_INNINGS ||
     innings.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS
-  );
+  ) {
+    return true;
+  }
+
+  if (
+    innings.inningsNumber === 2 &&
+    firstInnings &&
+    innings.totalRuns >= firstInnings.totalRuns + 1
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
-async function advanceMatchLifecycle(match, innings) {
-  if (!isInningsComplete(innings)) {
+async function advanceMatchLifecycle(match, innings, firstInnings = null) {
+  if (!isInningsComplete(innings, firstInnings)) {
     return true;
   }
 
@@ -335,6 +351,7 @@ export async function runSimulationStep(matchIdentifier, options = {}) {
       inningsNumber: true,
       battingTeam: true,
       bowlingTeam: true,
+      totalRuns: true,
       wickets: true,
       legalBalls: true,
       currentStrikerId: true,
@@ -347,8 +364,21 @@ export async function runSimulationStep(matchIdentifier, options = {}) {
     return false;
   }
 
-  if (isInningsComplete(innings)) {
-    return advanceMatchLifecycle(match, innings);
+  let firstInnings = null;
+  if (match.currentInnings === 2) {
+    firstInnings = await prisma.innings.findUnique({
+      where: {
+        matchId_inningsNumber: {
+          matchId: match.id,
+          inningsNumber: 1,
+        },
+      },
+      select: { totalRuns: true },
+    });
+  }
+
+  if (isInningsComplete(innings, firstInnings)) {
+    return advanceMatchLifecycle(match, innings, firstInnings);
   }
 
   const outcome = generateOutcome();
@@ -395,12 +425,21 @@ export async function runSimulationStep(matchIdentifier, options = {}) {
     },
   });
 
-  const { ballEvent, innings: updatedInnings } = result;
+  const { ballEvent, innings: updatedInnings, matchCompleted, matchResult } = result;
   console.log(
     `[Simulator] Ball processed: match=${match.id} innings=${innings.inningsNumber} seq=${ballEvent.seq} over=${ballEvent.overNumber}.${ballEvent.ballNumber} runs=${ballEvent.totalRuns} legal=${ballEvent.isLegal} dismissal=${ballEvent.dismissalType ?? 'none'}`
   );
 
-  return advanceMatchLifecycle(match, updatedInnings);
+  if (matchCompleted) {
+    console.log(
+      `[Simulator] Match completed: match=${match.id}${
+        matchResult?.resultText ? ` result="${matchResult.resultText}"` : ''
+      }`
+    );
+    return false;
+  }
+
+  return advanceMatchLifecycle(match, updatedInnings, firstInnings);
 }
 
 export function createMatchSimulator(matchIdentifier, options = {}) {
@@ -539,4 +578,296 @@ export async function stopDemoSimulator() {
   }
   await demoSimulator.stop();
   demoSimulator = null;
+}
+
+const DEMO_RESTART_LOCK_KEY = 'krikbuzz:lock:restart:demo';
+const DEMO_SIMULATOR_LOCK_KEY = 'krikbuzz:lock:simulator:demo';
+let restartInFlight = false;
+
+async function stopAnyLocalSimulatorForMatch(matchId) {
+  if (matchId === DEMO_MATCH_ID) {
+    await stopDemoSimulator();
+  }
+  const existing = activeSimulators.get(matchId);
+  if (existing) {
+    await existing.stop();
+    activeSimulators.delete(matchId);
+  }
+}
+
+async function startSimulatorWithLeadership(resetMatch, options = {}) {
+  const intervalMs = options.intervalMs ?? env.SIMULATOR_INTERVAL_MS;
+  const startSimulatorFn = options.startSimulatorFn;
+
+  if (typeof startSimulatorFn === 'function') {
+    await startSimulatorFn(resetMatch, intervalMs);
+    return true;
+  }
+
+  const lockKey =
+    resetMatch.id === DEMO_MATCH_ID
+      ? DEMO_SIMULATOR_LOCK_KEY
+      : `krikbuzz:lock:simulator:${resetMatch.id}`;
+  const simLock = await redisPubSub.acquireLock(lockKey, 120000);
+  if (!simLock.acquired) {
+    return false;
+  }
+
+  if (resetMatch.id === DEMO_MATCH_ID) {
+    await startDemoSimulator(intervalMs, {
+      ensureDemo: async () => ({
+        match: resetMatch,
+        innings: resetMatch.innings?.[0] ?? null,
+      }),
+    });
+  } else {
+    const sim = createMatchSimulator(resetMatch.id, { intervalMs });
+    sim.start();
+  }
+  return true;
+}
+
+export async function restartDemoMatch(matchIdentifier, options = {}) {
+  const matchId = resolveMatchId(matchIdentifier);
+  const allowedMatchId = options.allowedMatchId ?? DEMO_MATCH_ID;
+  if (matchId !== allowedMatchId) {
+    throw new AppError('Only the demo match can be restarted', 400, 'DEMO_MATCH_ONLY');
+  }
+
+  if (restartInFlight) {
+    throw new AppError(
+      'Demo match restart is already in progress',
+      409,
+      'RESTART_IN_PROGRESS'
+    );
+  }
+
+  const restartLockKey =
+    matchId === DEMO_MATCH_ID
+      ? DEMO_RESTART_LOCK_KEY
+      : `krikbuzz:lock:restart:${matchId}`;
+  const lock = await redisPubSub.acquireLock(restartLockKey, 30000);
+  if (!lock.acquired) {
+    throw new AppError(
+      'Demo match restart is already in progress on another instance',
+      409,
+      'RESTART_IN_PROGRESS'
+    );
+  }
+
+  restartInFlight = true;
+  try {
+    await stopAnyLocalSimulatorForMatch(matchId);
+
+    const resetMatch = await prisma.$transaction(
+      async (tx) => {
+        const lockedRows = await tx.$queryRaw`
+          SELECT "id", "status", "teamA", "teamB"
+          FROM "Match"
+          WHERE "id" = ${matchId}::uuid
+          FOR UPDATE
+        `;
+        const lockedMatch = lockedRows[0];
+        if (!lockedMatch) {
+          throw new AppError('Demo match not found', 404, 'MATCH_NOT_FOUND');
+        }
+
+        if (lockedMatch.status === MatchStatus.LIVE) {
+          throw new AppError(
+            'Cannot restart a LIVE match. Wait until it completes.',
+            409,
+            'MATCH_ALREADY_LIVE'
+          );
+        }
+
+        // Delete match-specific records in FK-safe order while preserving
+        // User, Player, MatchPlayer, Session, and unrelated Match records.
+        await tx.commentary.deleteMany({
+          where: { ballEvent: { matchId } },
+        });
+        await tx.inningsSummary.deleteMany({
+          where: { matchId },
+        });
+        await tx.prediction.deleteMany({
+          where: { innings: { matchId } },
+        });
+        await tx.chatMessage.deleteMany({
+          where: { matchId },
+        });
+        await tx.inAppNotification.deleteMany({
+          where: { matchId },
+        });
+        await tx.ballEvent.deleteMany({
+          where: { matchId },
+        });
+        await tx.innings.deleteMany({
+          where: { matchId },
+        });
+
+        await tx.match.update({
+          where: { id: matchId },
+          data: {
+            status: MatchStatus.LIVE,
+            currentInnings: 1,
+            lastSeq: 0,
+          },
+          select: { id: true },
+        });
+
+        await tx.innings.create({
+          data: {
+            matchId,
+            inningsNumber: 1,
+            battingTeam: lockedMatch.teamA,
+            bowlingTeam: lockedMatch.teamB,
+            totalRuns: 0,
+            wickets: 0,
+            legalBalls: 0,
+          },
+        });
+
+        return tx.match.findUnique({
+          where: { id: matchId },
+          select: {
+            id: true,
+            title: true,
+            teamA: true,
+            teamB: true,
+            status: true,
+            currentInnings: true,
+            lastSeq: true,
+            innings: {
+              orderBy: { inningsNumber: 'asc' },
+              select: {
+                id: true,
+                inningsNumber: true,
+                battingTeam: true,
+                bowlingTeam: true,
+                totalRuns: true,
+                wickets: true,
+                legalBalls: true,
+                currentStrikerId: true,
+                currentNonStrikerId: true,
+                currentBowlerId: true,
+              },
+            },
+          },
+        });
+      },
+      { maxWait: 30000, timeout: 30000 }
+    );
+
+    publishMatchReset({
+      matchId,
+      match: {
+        ...resetMatch,
+        result: null,
+      },
+    });
+
+    let simulatorStarted = false;
+    let simulatorError = null;
+    try {
+      simulatorStarted = await startSimulatorWithLeadership(resetMatch, options);
+    } catch (error) {
+      simulatorError = error?.message || 'Unable to start simulator';
+      console.error(`[Simulator] Failed to start after restart: ${simulatorError}`);
+    }
+
+    return {
+      match: {
+        ...resetMatch,
+        result: null,
+      },
+      simulatorStarted,
+      simulatorError,
+    };
+  } finally {
+    restartInFlight = false;
+    await redisPubSub.releaseLock(restartLockKey);
+  }
+}
+
+export { activeSimulators };
+
+export async function startDemoMatch(matchIdentifier, options = {}) {
+  const matchId = resolveMatchId(matchIdentifier);
+  if (matchId !== DEMO_MATCH_ID) {
+    throw new AppError('Only the demo match can be started here', 400, 'DEMO_MATCH_ONLY');
+  }
+
+  const match = await prisma.$transaction(async (tx) => {
+    const lockedRows = await tx.$queryRaw`
+      SELECT "id", "status", "teamA", "teamB"
+      FROM "Match"
+      WHERE "id" = ${DEMO_MATCH_ID}::uuid
+      FOR UPDATE
+    `;
+    const lockedMatch = lockedRows[0];
+    if (!lockedMatch) {
+      throw new AppError('Demo match not found', 404, 'MATCH_NOT_FOUND');
+    }
+
+    if (lockedMatch.status === MatchStatus.COMPLETED) {
+      throw new AppError(
+        'Completed match must be restarted instead of started',
+        409,
+        'MATCH_COMPLETED'
+      );
+    }
+
+    if (lockedMatch.status === MatchStatus.UPCOMING) {
+      await tx.match.update({
+        where: { id: DEMO_MATCH_ID },
+        data: { status: MatchStatus.LIVE, currentInnings: 1 },
+        select: { id: true },
+      });
+      await tx.innings.upsert({
+        where: {
+          matchId_inningsNumber: {
+            matchId: DEMO_MATCH_ID,
+            inningsNumber: 1,
+          },
+        },
+        update: {},
+        create: {
+          matchId: DEMO_MATCH_ID,
+          inningsNumber: 1,
+          battingTeam: lockedMatch.teamA,
+          bowlingTeam: lockedMatch.teamB,
+        },
+      });
+    }
+
+    return tx.match.findUnique({
+      where: { id: DEMO_MATCH_ID },
+      select: {
+        id: true,
+        title: true,
+        teamA: true,
+        teamB: true,
+        status: true,
+        currentInnings: true,
+        lastSeq: true,
+        innings: {
+          orderBy: { inningsNumber: 'asc' },
+          select: {
+            id: true,
+            inningsNumber: true,
+            battingTeam: true,
+            bowlingTeam: true,
+            totalRuns: true,
+            wickets: true,
+            legalBalls: true,
+            currentStrikerId: true,
+            currentNonStrikerId: true,
+            currentBowlerId: true,
+          },
+        },
+      },
+    });
+  });
+
+  const simulatorStarted = await startSimulatorWithLeadership(match, options);
+  return { match, simulatorStarted };
 }

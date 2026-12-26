@@ -409,4 +409,125 @@ describe('Live Match Centre state, cricket rules, and WebSocket controller', () 
     overrides = toggleOverExpansion(overrides, 3, context);
     assert.equal(resolveOverExpanded(3, { ...context, overrides }), true);
   });
+
+  test('matchReducer completes match immediately when chasing team reaches target and ignores post-completion balls', () => {
+    let state = matchReducer(INITIAL_MATCH_STATE, {
+      type: 'LOAD_SUCCESS',
+      payload: {
+        match: {
+          id: 'm-chase',
+          title: 'IND vs AUS',
+          teamA: 'India',
+          teamB: 'Australia',
+          status: 'LIVE',
+          currentInnings: 2,
+          lastSeq: 10,
+          innings: [
+            { id: 'inn-1', inningsNumber: 1, battingTeam: 'India', bowlingTeam: 'Australia', totalRuns: 180, wickets: 5, legalBalls: 120 },
+            { id: 'inn-2', inningsNumber: 2, battingTeam: 'Australia', bowlingTeam: 'India', totalRuns: 180, wickets: 4, legalBalls: 104 },
+          ],
+        },
+        balls: [],
+      },
+    });
+
+    state = matchReducer(state, {
+      type: 'APPLY_BALL_EVENT',
+      payload: {
+        id: 'b-win',
+        matchId: 'm-chase',
+        inningsId: 'inn-2',
+        seq: 11,
+        overNumber: 17,
+        ballNumber: 3,
+        batterRuns: 1,
+        wideRuns: 0,
+        noBallRuns: 0,
+        byeRuns: 0,
+        legByeRuns: 0,
+        penaltyRuns: 0,
+        totalRuns: 1,
+        isLegal: true,
+        dismissalType: null,
+      },
+    });
+
+    assert.equal(state.match.status, 'COMPLETED');
+    assert.equal(state.match.result.winner, 'Australia');
+    assert.equal(state.match.result.resultText, 'Australia won by 6 wickets');
+    assert.equal(state.lastProcessedSeq, 11);
+
+    // Post-completion ball is ignored
+    state = matchReducer(state, {
+      type: 'APPLY_BALL_EVENT',
+      payload: {
+        id: 'b-extra',
+        matchId: 'm-chase',
+        inningsId: 'inn-2',
+        seq: 12,
+        overNumber: 17,
+        ballNumber: 4,
+        batterRuns: 4,
+        wideRuns: 0,
+        noBallRuns: 0,
+        byeRuns: 0,
+        legByeRuns: 0,
+        penaltyRuns: 0,
+        totalRuns: 4,
+        isLegal: true,
+        dismissalType: null,
+      },
+    });
+    assert.equal(state.lastProcessedSeq, 11);
+    assert.equal(state.innings[1].totalRuns, 181);
+  });
+
+  test('matchReducer MATCH_RESET clears old score, balls, commentary, and resets sequence tracking', () => {
+    const completedState = matchReducer(INITIAL_MATCH_STATE, {
+      type: 'LOAD_SUCCESS',
+      payload: {
+        match: {
+          id: '00000000-0000-4000-8000-000000000001',
+          title: 'India vs Australia (Demo)',
+          teamA: 'India',
+          teamB: 'Australia',
+          status: 'COMPLETED',
+          currentInnings: 2,
+          lastSeq: 50,
+          innings: [
+            { id: 'old-inn-1', inningsNumber: 1, battingTeam: 'India', bowlingTeam: 'Australia', totalRuns: 180, wickets: 5, legalBalls: 120 },
+          ],
+        },
+        balls: [{ id: 'old-b1', seq: 50, inningsId: 'old-inn-1', overNumber: 8, ballNumber: 2, totalRuns: 4, isLegal: true }],
+        commentary: [{ ballEventId: 'old-b1', seq: 50, text: 'Old four', status: 'COMPLETED' }],
+      },
+    });
+
+    const resetState = matchReducer(completedState, {
+      type: 'MATCH_RESET',
+      payload: {
+        match: {
+          id: '00000000-0000-4000-8000-000000000001',
+          title: 'India vs Australia (Demo)',
+          teamA: 'India',
+          teamB: 'Australia',
+          status: 'LIVE',
+          currentInnings: 1,
+          lastSeq: 0,
+          innings: [
+            { id: 'new-inn-1', inningsNumber: 1, battingTeam: 'India', bowlingTeam: 'Australia', totalRuns: 0, wickets: 0, legalBalls: 0 },
+          ],
+        },
+      },
+    });
+
+    assert.equal(resetState.match.status, 'LIVE');
+    assert.equal(resetState.match.currentInnings, 1);
+    assert.equal(resetState.match.lastSeq, 0);
+    assert.equal(resetState.match.result, null);
+    assert.equal(resetState.balls.length, 0);
+    assert.equal(resetState.lastProcessedSeq, 0);
+    assert.deepEqual(resetState.commentaryBySeq, {});
+    assert.equal(resetState.innings[0].id, 'new-inn-1');
+  });
 });

@@ -25,7 +25,11 @@ import {
 } from '../services/commentary.service.js';
 import { getInningsSummary } from '../services/inningsSummary.service.js';
 import { askMatchQuestion } from '../services/askMatch.service.js';
-import { runSimulationStep } from '../services/matchSimulator.service.js';
+import {
+  restartDemoMatch,
+  runSimulationStep,
+  startDemoMatch,
+} from '../services/matchSimulator.service.js';
 import { AppError } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
 
@@ -162,4 +166,16 @@ export async function simulateMatchStep(req, res) {
 
   const continued = await runSimulationStep(id);
   return sendSuccess(res, { matchId: id, simulated: true, continued });
+}
+
+export async function restartMatch(req, res) {
+  const { id } = req.params;
+  const result = await restartDemoMatch(id);
+  return sendSuccess(res, result);
+}
+
+export async function startMatch(req, res) {
+  const { id } = req.params;
+  const result = await startDemoMatch(id);
+  return sendSuccess(res, result);
 }

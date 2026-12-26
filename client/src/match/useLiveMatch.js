@@ -199,6 +199,22 @@ export function createLiveMatchController({
         return;
       }
 
+      if (payload?.type === 'match_reset' && payload.data) {
+        dispatch({
+          type: 'MATCH_RESET',
+          payload: payload.data,
+        });
+        return;
+      }
+
+      if (payload?.type === 'match_completed' && payload.data) {
+        dispatch({
+          type: 'MATCH_COMPLETED',
+          payload: payload.data,
+        });
+        return;
+      }
+
       if (payload?.type === 'innings_summary' && payload.inningsId) {
         dispatch({
           type: 'UPSERT_INNINGS_SUMMARY',

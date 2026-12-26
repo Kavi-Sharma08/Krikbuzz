@@ -140,8 +140,57 @@ function updateScorecardForBall(scorecardInnings, event) {
   });
 }
 
+export function computeMatchResultFromInnings(innings = []) {
+  const firstInnings = innings.find((inn) => inn.inningsNumber === 1);
+  const secondInnings = innings.find((inn) => inn.inningsNumber === 2);
+  if (!firstInnings || !secondInnings) {
+    return null;
+  }
+
+  const target = firstInnings.totalRuns + 1;
+  if (secondInnings.totalRuns >= target) {
+    const wicketsRemaining = Math.max(0, MAX_WICKETS_PER_INNINGS - secondInnings.wickets);
+    return {
+      winner: secondInnings.battingTeam,
+      isTie: false,
+      marginType: 'wickets',
+      marginValue: wicketsRemaining,
+      target,
+      resultText: `${secondInnings.battingTeam} won by ${wicketsRemaining} wicket${
+        wicketsRemaining === 1 ? '' : 's'
+      }`,
+    };
+  }
+
+  if (secondInnings.totalRuns === firstInnings.totalRuns) {
+    return {
+      winner: null,
+      isTie: true,
+      marginType: 'tie',
+      marginValue: 0,
+      target,
+      resultText: 'Match tied',
+    };
+  }
+
+  const runsMargin = firstInnings.totalRuns - secondInnings.totalRuns;
+  return {
+    winner: firstInnings.battingTeam,
+    isTie: false,
+    marginType: 'runs',
+    marginValue: runsMargin,
+    target,
+    resultText: `${firstInnings.battingTeam} won by ${runsMargin} run${
+      runsMargin === 1 ? '' : 's'
+    }`,
+  };
+}
+
 function applySingleBall(state, event) {
   if (!event || typeof event.seq !== 'number') {
+    return state;
+  }
+  if (state.match?.status === 'COMPLETED') {
     return state;
   }
   if (event.seq <= state.lastProcessedSeq) {
@@ -187,11 +236,18 @@ function applySingleBall(state, event) {
     const activeInnings = innings.find((inn) => inn.id === event.inningsId);
     if (activeInnings) {
       match.currentInnings = activeInnings.inningsNumber;
+      const firstInnings = innings.find((inn) => inn.inningsNumber === 1);
+      const isTargetReached =
+        activeInnings.inningsNumber === 2 &&
+        Boolean(firstInnings) &&
+        activeInnings.totalRuns >= firstInnings.totalRuns + 1;
       const isComplete =
         activeInnings.wickets >= MAX_WICKETS_PER_INNINGS ||
-        activeInnings.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS;
+        activeInnings.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS ||
+        isTargetReached;
       if (isComplete && activeInnings.inningsNumber === 2) {
         match.status = 'COMPLETED';
+        match.result = computeMatchResultFromInnings(innings);
       }
     }
   }
@@ -231,6 +287,11 @@ export function matchReducer(state, action) {
           status: match.status,
           currentInnings: match.currentInnings,
           lastSeq: Math.max(match.lastSeq || 0, lastBallSeq),
+          result:
+            match.result ??
+            (match.status === 'COMPLETED'
+              ? computeMatchResultFromInnings(match.innings || [])
+              : null),
         },
         innings: match.innings || [],
         scorecardInnings: scorecard?.innings || [],
@@ -373,6 +434,7 @@ export function matchReducer(state, action) {
     }
     case 'SYNC_MATCH_SNAPSHOT': {
       const { match } = action.payload;
+      const nextInnings = match.innings || state.innings;
       return {
         ...state,
         match: {
@@ -383,8 +445,50 @@ export function matchReducer(state, action) {
           status: match.status,
           currentInnings: match.currentInnings,
           lastSeq: Math.max(match.lastSeq || 0, state.lastProcessedSeq),
+          result:
+            match.result ??
+            (match.status === 'COMPLETED'
+              ? computeMatchResultFromInnings(nextInnings)
+              : null),
         },
-        innings: match.innings || state.innings,
+        innings: nextInnings,
+      };
+    }
+    case 'MATCH_COMPLETED': {
+      if (!state.match) {
+        return state;
+      }
+      return {
+        ...state,
+        match: {
+          ...state.match,
+          status: 'COMPLETED',
+          result:
+            action.payload?.result ?? computeMatchResultFromInnings(state.innings),
+        },
+      };
+    }
+    case 'MATCH_RESET': {
+      const resetMatch = action.payload?.match;
+      if (!resetMatch) {
+        return state;
+      }
+      return {
+        ...INITIAL_MATCH_STATE,
+        loading: false,
+        connectionStatus: state.connectionStatus,
+        match: {
+          id: resetMatch.id,
+          title: resetMatch.title,
+          teamA: resetMatch.teamA,
+          teamB: resetMatch.teamB,
+          status: resetMatch.status,
+          currentInnings: resetMatch.currentInnings,
+          lastSeq: resetMatch.lastSeq ?? 0,
+          result: null,
+        },
+        innings: resetMatch.innings || [],
+        settlementVersion: state.settlementVersion + 1,
       };
     }
     default:

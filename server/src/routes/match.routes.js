@@ -17,7 +17,9 @@ import {
   getScorecard,
   getSquad,
   postMatchChat,
+  restartMatch,
   simulateMatchStep,
+  startMatch,
   triggerCommentaryBackfill,
 } from '../controllers/match.controller.js';
 import { MAX_ASK_QUESTION_LENGTH } from '../services/askMatch.service.js';
@@ -225,6 +227,20 @@ router.post(
   authorizeRoles('ADMIN'),
   validate(matchIdParamSchema, 'params'),
   simulateMatchStep
+);
+router.post(
+  '/:id/restart',
+  authenticateUser,
+  authorizeRoles('ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  restartMatch
+);
+router.post(
+  '/:id/start',
+  authenticateUser,
+  authorizeRoles('ADMIN'),
+  validate(matchIdParamSchema, 'params'),
+  startMatch
 );
 
 export default router;

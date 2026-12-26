@@ -228,5 +228,13 @@ export function createApiClient({
       request(`/matches/${matchId}/simulate`, {
         method: 'POST',
       }),
+    restartDemoMatch: (matchId) =>
+      request(`/matches/${matchId}/restart`, {
+        method: 'POST',
+      }),
+    startDemoMatch: (matchId) =>
+      request(`/matches/${matchId}/start`, {
+        method: 'POST',
+      }),
   };
 }
