@@ -165,3 +165,11 @@ Alongside browser Web Push, Krikbuzz Live includes a persistent **In-App Notific
   - `PATCH /api/notifications/in-app/read-all` — marks all notifications read.
   - `DELETE /api/notifications/in-app/:id` — deletes a notification.
 - **WebSocket Delivery:** Authenticated `/ws/notifications?token=<jwt>` emits `{ type: "notification:new", data: notification }` only to the recipient user's connected tabs, prepending to the notification list and updating the unread badge in real time.
+
+## Persistent Authentication & Notification Subscription Restoration
+
+- **Server-Side Sessions (`Session` model):** Login and signup create a `Session` row in PostgreSQL storing a SHA-256 hash (`refreshTokenHash`) of a 48-byte cryptographically random refresh token, `expiresAt`, `lastUsedAt`, `revokedAt`, and optional `userAgent`.
+- **HTTP-Only Refresh Cookie:** Refresh tokens are issued exclusively via `HttpOnly` cookies scoped to `/api/auth` (`SameSite=Lax` in local dev, `SameSite=None; Secure` in production HTTPS) and are never exposed to frontend JavaScript or `localStorage`.
+- **Rotation & Reuse Detection:** `POST /api/auth/refresh` validates `Origin`/`Referer`/`Sec-Fetch-Site` for CSRF protection, atomically rotates the refresh token, and revokes all active user sessions if reuse of a revoked token is detected.
+- **In-Memory Access Tokens & Automatic Renewal:** Short-lived JWT access tokens (`15m` default, carrying `sid` for per-session revocation) stay in memory. On page load, `AuthProvider` restores the session via `POST /api/auth/refresh` while showing a resolving state; `createApiClient` shares a single in-flight refresh promise across concurrent `401` responses and retries once.
+- **Per-Device Push Subscription Restoration:** `restorePushSubscriptionState` checks browser `Notification.permission`, waits for the active Service Worker registration, compares `PushManager.getSubscription().endpoint` against `GET /api/notifications/subscriptions`, safely reconciles a valid local subscription if missing on the backend, and preserves browser push subscriptions across logout.
