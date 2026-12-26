@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import {
   publishBallEvent,
+  publishMatchCompleted,
   publishOverSettled,
 } from '../events/matchEventBus.js';
 import { AppError } from '../utils/errors.js';
@@ -330,6 +331,50 @@ function computeNextInningsPlayers({
   };
 }
 
+export function computeMatchResult({ firstInnings, secondInnings }) {
+  if (!firstInnings || !secondInnings) {
+    return null;
+  }
+
+  const target = firstInnings.totalRuns + 1;
+  if (secondInnings.totalRuns >= target) {
+    const wicketsRemaining = Math.max(0, MAX_WICKETS - secondInnings.wickets);
+    return {
+      winner: secondInnings.battingTeam,
+      isTie: false,
+      marginType: 'wickets',
+      marginValue: wicketsRemaining,
+      target,
+      resultText: `${secondInnings.battingTeam} won by ${wicketsRemaining} wicket${
+        wicketsRemaining === 1 ? '' : 's'
+      }`,
+    };
+  }
+
+  if (secondInnings.totalRuns === firstInnings.totalRuns) {
+    return {
+      winner: null,
+      isTie: true,
+      marginType: 'tie',
+      marginValue: 0,
+      target,
+      resultText: 'Match tied',
+    };
+  }
+
+  const runsMargin = firstInnings.totalRuns - secondInnings.totalRuns;
+  return {
+    winner: firstInnings.battingTeam,
+    isTie: false,
+    marginType: 'runs',
+    marginValue: runsMargin,
+    target,
+    resultText: `${firstInnings.battingTeam} won by ${runsMargin} run${
+      runsMargin === 1 ? '' : 's'
+    }`,
+  };
+}
+
 export async function processBallEvent(input) {
   const { matchId, inningsId, outcome } = parseInput(input);
 
@@ -397,8 +442,29 @@ export async function processBallEvent(input) {
           'INNINGS_NOT_ACTIVE'
         );
       }
-      if (innings.wickets >= MAX_WICKETS) {
+      if (innings.wickets >= MAX_WICKETS || innings.legalBalls >= MAX_LEGAL_BALLS_PER_INNINGS) {
         throw new AppError('Innings is already completed', 409, 'INNINGS_COMPLETED');
+      }
+
+      let firstInnings = null;
+      if (innings.inningsNumber === 2) {
+        firstInnings = await tx.innings.findUnique({
+          where: {
+            matchId_inningsNumber: {
+              matchId,
+              inningsNumber: 1,
+            },
+          },
+          select: {
+            id: true,
+            battingTeam: true,
+            totalRuns: true,
+          },
+        });
+
+        if (firstInnings && innings.totalRuns >= firstInnings.totalRuns + 1) {
+          throw new AppError('Innings is already completed', 409, 'INNINGS_COMPLETED');
+        }
       }
 
       const players = await validateAndResolvePlayers(tx, {
@@ -459,6 +525,8 @@ export async function processBallEvent(input) {
           id: true,
           matchId: true,
           inningsNumber: true,
+          battingTeam: true,
+          bowlingTeam: true,
           totalRuns: true,
           wickets: true,
           legalBalls: true,
@@ -470,8 +538,29 @@ export async function processBallEvent(input) {
 
       const settlements = [];
       const isOverComplete = isLegal && newLegalBalls % BALLS_PER_OVER === 0;
+      const isTargetReached =
+        innings.inningsNumber === 2 &&
+        firstInnings !== null &&
+        updatedInnings.totalRuns >= firstInnings.totalRuns + 1;
       const isInningsComplete =
-        newWickets >= MAX_WICKETS || newLegalBalls >= MAX_LEGAL_BALLS_PER_INNINGS;
+        newWickets >= MAX_WICKETS ||
+        newLegalBalls >= MAX_LEGAL_BALLS_PER_INNINGS ||
+        isTargetReached;
+
+      let matchCompleted = false;
+      let matchResult = null;
+      if (isInningsComplete && innings.inningsNumber === 2) {
+        await tx.match.update({
+          where: { id: matchId },
+          data: { status: MatchStatus.COMPLETED },
+          select: { id: true },
+        });
+        matchCompleted = true;
+        matchResult = computeMatchResult({
+          firstInnings,
+          secondInnings: updatedInnings,
+        });
+      }
 
       if (isOverComplete || isInningsComplete) {
         const settled = await settleOverPredictions(tx, {
@@ -507,6 +596,8 @@ export async function processBallEvent(input) {
         innings: updatedInnings,
         settlements,
         isInningsComplete,
+        matchCompleted,
+        matchResult,
       };
     },
     { maxWait: 30000, timeout: 30000 }
@@ -521,6 +612,13 @@ export async function processBallEvent(input) {
     if (result.isInningsComplete) {
       scheduleInningsSummary(matchId, inningsId);
     }
+    if (result.matchCompleted) {
+      publishMatchCompleted({
+        matchId,
+        status: MatchStatus.COMPLETED,
+        result: result.matchResult,
+      });
+    }
   } catch (error) {
     console.error(`[MatchEngine] Failed to publish event: ${error.message}`);
   }
@@ -528,5 +626,7 @@ export async function processBallEvent(input) {
   return {
     ballEvent: result.ballEvent,
     innings: result.innings,
+    matchCompleted: result.matchCompleted,
+    matchResult: result.matchResult,
   };
 }

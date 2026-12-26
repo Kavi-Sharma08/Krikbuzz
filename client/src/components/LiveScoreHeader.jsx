@@ -146,10 +146,10 @@ export function LiveScoreHeader({
                     </div>
                     <div className="border-2 border-[#11150C] bg-white p-2.5">
                       <span className="block text-[11px] font-bold uppercase tracking-wider text-[#11150C]/70">
-                        RRR
+                        {match.status === 'COMPLETED' ? 'Status' : 'RRR'}
                       </span>
                       <span className="font-display tabular-nums text-xl font-extrabold">
-                        {requiredRunRate ?? '—'}
+                        {match.status === 'COMPLETED' ? 'Final' : (requiredRunRate ?? '—')}
                       </span>
                     </div>
                   </>
@@ -162,6 +162,18 @@ export function LiveScoreHeader({
             </div>
 
             {/* Active Batters & Bowler Strip (only shown when player data exists) */}
+            {match.status === 'COMPLETED' && match.result?.resultText && (
+              <div
+                role="status"
+                className={`border-t-[3px] border-[#11150C] px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide ${
+                  match.result.isTie
+                    ? 'bg-[#FFC700] text-[#11150C]'
+                    : 'bg-[#1FAE54] text-white'
+                }`}
+              >
+                Result: {match.result.resultText}
+              </div>
+            )}
             {(currentStriker || currentNonStriker || currentBowler) && (
               <div className="grid grid-cols-1 gap-3 border-t-[3px] border-[#11150C] bg-white p-4 sm:grid-cols-3">
                 <div className="border-2 border-[#11150C] bg-[#FFF7DB] px-3 py-2">

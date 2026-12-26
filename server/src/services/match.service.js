@@ -1,6 +1,6 @@
 import { prisma } from '../config/database.js';
 import { AppError } from '../utils/errors.js';
-import { BALL_EVENT_SELECT } from './matchEngine.service.js';
+import { BALL_EVENT_SELECT, computeMatchResult } from './matchEngine.service.js';
 
 export { BALL_EVENT_SELECT };
 
@@ -52,7 +52,17 @@ export async function getMatchById(matchId) {
     throw new AppError('Match not found', 404, 'MATCH_NOT_FOUND');
   }
 
-  return match;
+  const firstInnings = match.innings.find((i) => i.inningsNumber === 1) || null;
+  const secondInnings = match.innings.find((i) => i.inningsNumber === 2) || null;
+  const result =
+    match.status === 'COMPLETED' && firstInnings && secondInnings
+      ? computeMatchResult({ firstInnings, secondInnings })
+      : null;
+
+  return {
+    ...match,
+    result,
+  };
 }
 
 export async function getMatchBallsSince(
