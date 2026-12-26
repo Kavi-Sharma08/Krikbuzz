@@ -383,4 +383,137 @@ describe('Authentication and authorization integration', () => {
     });
     assert.equal(demotedSim.status, 403);
   });
+
+  test('Persistent sessions, refresh rotation, reuse detection, multi-device, logout-all, and CSRF', async () => {
+    const email = testEmail('sessions');
+    const password = 'StrongPassword123!';
+
+    const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Session User', email, password }),
+    });
+    const signupBody = await signupRes.json();
+    assert.equal(signupRes.status, 201);
+    const userId = signupBody.data.user.id;
+    createdUserIds.push(userId);
+
+    const extractRefreshCookie = (res) => {
+      const setCookie = res.headers.get('set-cookie') || '';
+      const match = setCookie.match(/kb_refresh_token=([^;]+)/);
+      return match ? match[1] : null;
+    };
+
+    const cookie1 = extractRefreshCookie(signupRes);
+    assert.ok(cookie1, 'Signup should set HttpOnly refresh cookie');
+
+    // Session stored hashed in DB (never plaintext)
+    const sessions = await prisma.session.findMany({ where: { userId } });
+    assert.equal(sessions.length, 1);
+    assert.notEqual(sessions[0].refreshTokenHash, cookie1);
+    assert.equal(sessions[0].revokedAt, null);
+
+    // Device 2 logs in independently
+    const login2Res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const login2Body = await login2Res.json();
+    assert.equal(login2Res.status, 200);
+    const token2 = login2Body.data.token;
+    const cookie2 = extractRefreshCookie(login2Res);
+    assert.ok(cookie2);
+    assert.notEqual(cookie1, cookie2);
+
+    // CSRF protection blocks untrusted Origin on /refresh and /logout
+    const csrfBlocked = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://evil.example.com',
+        Cookie: `kb_refresh_token=${cookie1}`,
+      },
+    });
+    assert.equal(csrfBlocked.status, 403);
+
+    // Refresh rotates cookie1 -> cookie1Rotated and issues new access token
+    const refreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        Origin: 'http://localhost:5173',
+        Cookie: `kb_refresh_token=${cookie1}`,
+      },
+    });
+    const refreshBody = await refreshRes.json();
+    assert.equal(refreshRes.status, 200);
+    assert.ok(refreshBody.data.token);
+    assert.equal(refreshBody.data.user.id, userId);
+    const cookie1Rotated = extractRefreshCookie(refreshRes);
+    assert.ok(cookie1Rotated);
+    assert.notEqual(cookie1Rotated, cookie1);
+
+    // Logging out Device 1 does not invalidate Device 2
+    const logout1 = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${refreshBody.data.token}`,
+        Cookie: `kb_refresh_token=${cookie1Rotated}`,
+      },
+    });
+    assert.equal(logout1.status, 200);
+
+    const device2Me = await api('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token2}` },
+    });
+    assert.equal(device2Me.status, 200);
+
+    // Reusing already-rotated cookie1 triggers reuse detection and revokes Device 2 too
+    const reuseRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: `kb_refresh_token=${cookie1}` },
+    });
+    assert.equal(reuseRes.status, 401);
+
+    const device2AfterReuse = await api('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token2}` },
+    });
+    assert.equal(device2AfterReuse.status, 401);
+
+    // Expired refresh session cannot refresh
+    const login3Res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const login3Body = await login3Res.json();
+    const cookie3 = extractRefreshCookie(login3Res);
+    await prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+    const expiredRefresh = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: `kb_refresh_token=${cookie3}` },
+    });
+    assert.equal(expiredRefresh.status, 401);
+
+    // logout-all revokes all sessions and increments tokenVersion
+    const login4Res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const login4Body = await login4Res.json();
+    const logoutAllRes = await api('/api/auth/logout-all', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${login4Body.data.token}` },
+    });
+    assert.equal(logoutAllRes.status, 200);
+
+    const meAfterLogoutAll = await api('/api/auth/me', {
+      headers: { Authorization: `Bearer ${login4Body.data.token}` },
+    });
+    assert.equal(meAfterLogoutAll.status, 401);
+    assert.ok(login3Body.data.token);
+  });
 });

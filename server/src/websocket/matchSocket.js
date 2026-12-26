@@ -179,6 +179,22 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       return;
     }
 
+    if (typeof payload.sid === 'string') {
+      const session = await prisma.session.findUnique({
+        where: { id: payload.sid },
+        select: { userId: true, revokedAt: true, expiresAt: true },
+      });
+      if (
+        !session ||
+        session.userId !== user.id ||
+        session.revokedAt !== null ||
+        session.expiresAt <= new Date()
+      ) {
+        rejectWithError(ws, 'UNAUTHORIZED', 'Session has been revoked or expired');
+        return;
+      }
+    }
+
     let closed = false;
     let unsubscribe = null;
 

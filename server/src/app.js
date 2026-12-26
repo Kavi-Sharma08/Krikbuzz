@@ -18,7 +18,7 @@ app.use(
       }
       callback(null, false);
     },
-    credentials: false,
+    credentials: true,
   })
 );
 app.use(express.json({ limit: '100kb' }));

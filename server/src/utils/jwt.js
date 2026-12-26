@@ -3,8 +3,13 @@ import { env } from '../config/env.js';
 
 const JWT_ALGORITHM = 'HS256';
 
-export function signAccessToken({ userId, tokenVersion }, options = {}) {
-  return jwt.sign({ tv: tokenVersion }, env.JWT_SECRET, {
+export function signAccessToken({ userId, tokenVersion, sessionId }, options = {}) {
+  const claims = { tv: tokenVersion };
+  if (sessionId) {
+    claims.sid = sessionId;
+  }
+
+  return jwt.sign(claims, env.JWT_SECRET, {
     algorithm: JWT_ALGORITHM,
     subject: userId,
     issuer: env.JWT_ISSUER,

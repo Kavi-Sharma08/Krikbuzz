@@ -42,6 +42,29 @@ export async function authenticateUser(req, res, next) {
       return next(new AppError('Token has been revoked', 401, 'TOKEN_REVOKED'));
     }
 
+    if (typeof payload.sid === 'string') {
+      const session = await prisma.session.findUnique({
+        where: { id: payload.sid },
+        select: {
+          id: true,
+          userId: true,
+          revokedAt: true,
+          expiresAt: true,
+        },
+      });
+
+      if (
+        !session ||
+        session.userId !== user.id ||
+        session.revokedAt !== null ||
+        session.expiresAt <= new Date()
+      ) {
+        return next(new AppError('Session has been revoked or expired', 401, 'SESSION_REVOKED'));
+      }
+
+      req.sessionId = session.id;
+    }
+
     req.user = {
       id: user.id,
       name: user.name,

@@ -1,7 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getCurrentUser, login, logout, signup } from '../controllers/auth.controller.js';
+import {
+  getCurrentUser,
+  login,
+  logout,
+  logoutAll,
+  refresh,
+  signup,
+} from '../controllers/auth.controller.js';
 import { authenticateUser } from '../middleware/auth.js';
+import { verifyCsrfOrigin } from '../middleware/csrf.js';
 import { loginRateLimiter, signupRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { MAX_PASSWORD_BYTES } from '../utils/password.js';
@@ -48,7 +56,9 @@ const loginSchema = z.object({
 
 router.post('/signup', signupRateLimiter, validate(signupSchema), signup);
 router.post('/login', loginRateLimiter, validate(loginSchema), login);
+router.post('/refresh', verifyCsrfOrigin, refresh);
 router.get('/me', authenticateUser, getCurrentUser);
-router.post('/logout', authenticateUser, logout);
+router.post('/logout', verifyCsrfOrigin, logout);
+router.post('/logout-all', verifyCsrfOrigin, authenticateUser, logoutAll);
 
 export default router;
