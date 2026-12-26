@@ -1,182 +1,351 @@
 # Krikbuzz Live
 
-A real-time cricket match centre with ball-by-ball live updates, player-aware scorecards, over predictions and leaderboards, moderated fan chat, AI ball-by-ball commentary, and grounded Ask the Match Q&A.
+A real-time cricket match centre with live ball-by-ball scores, player-aware scorecards, sequence-based WebSocket recovery, over predictions and leaderboards, AI-moderated fan chat, AI ball commentary, AI innings summaries, grounded Ask the Match Q&A with Voice Ask, PWA offline scorecards, Web Push wicket notifications, and an in-app notification centre.
+
+---
+
+## Live Demo
+
+- **Frontend (Vercel):** https://krikbuzz-jet.vercel.app/
+- **Backend API (Render):** https://krikbuzz-iys4.onrender.com/
+- **Health Check:** https://krikbuzz-iys4.onrender.com/api/health
+- **GitHub Repository:** https://github.com/Kavi-Sharma08/Krikbuzz
+
+---
+
+## Problem Statement
+
+Cricket fans need live score updates that stay correct during browser refreshes, temporary network loss, and multiple backend instances. A plain live stream can lose deliveries or show duplicate events. Krikbuzz Live stores every ball in PostgreSQL with a match-wide sequence number, broadcasts updates over WebSockets, and replays missed events from the database when a client reconnects.
+
+- **Guests:** Browse matches, view live/completed scoreboards, read ball-by-ball commentary, and inspect player scorecards.
+- **Authenticated Fans (`FAN`):** Submit over predictions, compete on match leaderboards, use AI-moderated chat, ask grounded match questions by text or voice, enable Web Push wicket alerts, and manage in-app notifications.
+- **Administrators (`ADMIN`):** Simulate a ball manually, trigger commentary backfill, start an upcoming demo match, and restart a completed demo match from `/admin`.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design.
+
+---
 
 ## Technology Stack
 
-- **Frontend:** React 19, Vite, Tailwind CSS v4, JavaScript (ES Modules)
-- **Backend:** Node.js, Express.js, WebSockets (`ws`), JavaScript (ES Modules)
-- **Database:** PostgreSQL (Neon) with Prisma ORM (`6.x`)
-- **Auth & Security:** JWT, bcrypt, Zod validation, `express-rate-limit`
-- **AI Providers:** Configurable via `AI_MODERATION_PROVIDER` (`groq`, `openai`, `gemini`) for moderation, ball-by-ball commentary, and Ask the Match
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, Vite 8, Tailwind CSS v4, JavaScript (ES modules), `vite-plugin-pwa` (Workbox), Web Speech API |
+| **Backend** | Node.js, Express 5, JavaScript (ES modules), `ws`, Zod, `bcrypt`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, `web-push`, `redis` |
+| **Database & ORM** | PostgreSQL (Neon), Prisma ORM 6 |
+| **AI Providers** | Groq, OpenAI, and Google Gemini through REST `fetch` (separate clients in `moderation.service.js` and `aiClient.service.js`) |
+| **Deployment** | Vercel (frontend), Render (backend), Neon (PostgreSQL) |
+
+---
+
+## Key Features
+
+- **Authentication and persistent sessions:** Short-lived JWT access tokens kept in memory, `HttpOnly` rotating refresh cookies backed by the `Session` model, refresh-token reuse detection, CSRF origin checks, multi-device sessions, and `logout-all`.
+- **Live match score updates and simulator:** Transactional Match Engine with atomic match-wide sequence numbers (`Match.lastSeq`), runs, wides, no-balls, byes, leg-byes, penalties, wickets, innings transition, and second-innings target completion.
+- **Player-aware scorecards:** Batting, bowling, extras, fall of wickets, partnerships, and active striker/non-striker/bowler tracking.
+- **Sequence-based event recovery:** `/ws?matchId=<uuid>&since=<seq>` replays missed `BallEvent` rows from PostgreSQL before streaming live events. The client also detects gaps and falls back to REST.
+- **Over predictions and leaderboard:** Fans predict upcoming over run buckets (`0_5`, `6_10`, `11_PLUS`). Overs settle inside Match Engine transactions and update match leaderboards.
+- **AI-moderated fan chat:** Per-user rate limit (5 messages per 10 seconds, database sliding window) and AI moderation before messages are shown.
+- **AI ball commentary and innings summaries:** Asynchronous workers with bounded queues, retries with exponential backoff, database job state, and WebSocket delivery.
+- **Ask the Match and Voice Ask:** Deterministic, database-grounded Q&A endpoint (`POST /api/matches/:id/ask`). Optional AI rephrasing is verified against persisted facts. The UI uses browser Speech Recognition and Speech Synthesis where supported.
+- **PWA, Web Push, and in-app notifications:** Installable PWA, offline scorecard cache, VAPID Web Push wicket alerts, and a real-time in-app notification bell over `/ws/notifications`.
+- **Optional Redis Pub/Sub scaling:** Cross-instance WebSocket event delivery and distributed locks when `REDIS_URL` is set.
+- **Admin controls:** Manual ball simulation, commentary backfill, start an `UPCOMING` demo match, and restart a `COMPLETED` demo match (`00000000-0000-4000-8000-000000000001`) with confirmation.
+
+---
 
 ## Project Structure
 
 ```text
 Krikbuzz/
-├── client/                  # React + Vite frontend
+├── .gitignore
+├── README.md
+├── ARCHITECTURE.md
+├── client/
+│   ├── .env.example
+│   ├── eslint.config.js
+│   ├── index.html
+│   ├── package.json
+│   ├── vercel.json
+│   ├── vite.config.js
+│   ├── public/
+│   │   ├── favicon.svg
+│   │   ├── offline.html
+│   │   ├── sw-push.js
+│   │   └── icons/
 │   ├── src/
-│   │   ├── api/             # REST API client
-│   │   ├── auth/            # Auth context & storage
-│   │   ├── components/      # Neo-brutalist UI components (Scorecard, Commentary, Predictions, Chat, Ask)
-│   │   ├── match/           # Live match reducer & WebSocket controller
-│   │   ├── pages/           # Matches list, MatchDetail, Login, Signup, Profile, Admin
-│   │   └── utils/           # Cricket rules, chat helpers, routing
-│   └── tests/               # Node test runner frontend unit/UI tests
-└── server/                  # Express + Prisma + WebSocket backend
-    ├── prisma/              # Schema & migrations
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   ├── index.css
+│   │   ├── api/
+│   │   ├── auth/
+│   │   ├── components/
+│   │   ├── match/
+│   │   ├── notifications/
+│   │   ├── pages/
+│   │   ├── pwa/
+│   │   ├── utils/
+│   │   └── voice/
+│   └── tests/
+└── server/
+    ├── .env.example
+    ├── package.json
+    ├── prisma/
+    │   ├── schema.prisma
+    │   └── migrations/
     ├── src/
-    │   ├── config/          # Env validation (Zod) & Prisma client
-    │   ├── controllers/     # HTTP handlers
-    │   ├── events/          # In-process matchEventBus
-    │   ├── middleware/      # Auth, roles, validation, rate limiting, error handler
-    │   ├── routes/          # REST API routes
-    │   ├── services/        # Match engine, simulator, scorecard, predictions, chat, moderation, commentary, askMatch
-    │   └── websocket/       # /ws match subscription & replay server
-    └── tests/               # Integration tests against Neon PostgreSQL
+    │   ├── app.js
+    │   ├── server.js
+    │   ├── config/
+    │   ├── controllers/
+    │   ├── events/
+    │   ├── middleware/
+    │   ├── routes/
+    │   ├── scripts/
+    │   ├── services/
+    │   ├── utils/
+    │   └── websocket/
+    └── tests/
 ```
 
-## Key Features & Architecture
+---
 
-### 1. Match Engine & Simulator
-- Atomic match-wide `lastSeq` allocation and `BallEvent` + `Innings` updates inside a single Prisma transaction (`matchEngine.service.js`).
-- Player-aware delivery validation (`strikerId`, `nonStrikerId`, `bowlerId`, `dismissedPlayerId`, `fielderId`) and automatic over-based prediction settlement.
-- Idempotent demo match simulator (`matchSimulator.service.js`) controlled by `SIMULATOR_ENABLED` and `SIMULATOR_INTERVAL_MS`.
+## Prerequisites
 
-### 2. Real-Time Delivery & Recovery
-- WebSocket endpoint `/ws?matchId=<id>&since=<seq>` pushes live `ball`, `over_settled`, `chat_message`, and `commentary` events.
-- Clients recover missed events deterministically via `GET /api/matches/:id/balls?since=<seq>` and `GET /api/matches/:id/commentary?since=<seq>`.
+- **Node.js:** v20 or newer with `npm`
+- **PostgreSQL:** Neon PostgreSQL database (pooled `DATABASE_URL` and direct `DIRECT_URL`)
+- **Optional Redis:** Redis 7+ if you want multi-instance WebSocket sync (not required for single-instance mode)
 
-### 3. AI Ball-by-Ball Commentary (Async & Non-Blocking)
-- **Non-blocking pipeline:** After `MatchEngine` commits a `BallEvent` and broadcasts it, `scheduleBallCommentary` enqueues commentary generation without blocking ball persistence, simulator ticks, or WebSocket ball delivery.
-- **Idempotency & Deduplication:** Uses the unique `Commentary.ballEventId` constraint and atomic `PENDING`/`FAILED` job claiming (`claimCommentaryJob`) so duplicate triggers or retries never create duplicate commentary rows.
-- **Single-ball input contract:** Each prompt receives only the individual ball's structured data (delivery runs, extras, dismissal, striker, non-striker, bowler, over/ball) — never cumulative match totals or future balls.
-- **Bounded Queue, Retries & Crash Recovery:** In-process worker (`commentary.service.js`) enforces configurable concurrency (`COMMENTARY_CONCURRENCY`) and queue capacity (`COMMENTARY_QUEUE_CAPACITY`), retries transient provider errors with exponential backoff (`COMMENTARY_MAX_ATTEMPTS`, `COMMENTARY_RETRY_BASE_MS`), and sweeps `PENDING` / retryable `FAILED` rows on server startup.
-- **REST & WS:** `GET /api/matches/:id/commentary` (public, supports `since`/`before` pagination) and WebSocket `{ type: 'commentary', data: { matchId, ballEventId, seq, text, status } }`.
+---
 
-### 4. Ask the Match (Grounded Q&A)
-- **Endpoint:** `POST /api/matches/:id/ask` (requires `FAN` or `ADMIN` JWT, rate-limited by `ASK_RATE_LIMIT_MAX` / `ASK_RATE_LIMIT_WINDOW_MS`).
-- **Strict Grounding:** Answers are constructed from persisted `Match`, `Innings`, `BallEvent`, and scorecard records only. Every answer passes numeric grounding verification (`verifyGroundedAnswer`) against persisted match facts.
-- **Unsupported Questions:** Questions about off-record topics (e.g., weather, pitch reports, future predictions, external tournaments) are explicitly declined with `supported: false` rather than guessed.
+## Local Setup Instructions
 
-### 5. Over Predictions, Leaderboard & Moderated Fan Chat
-- `POST /api/matches/:id/predictions` (`FAN` only) with transactional over-lock enforcement and automatic settlement (`EXACT = 10`, `ADJACENT = 3`, `MISS = 0`).
-- `GET /api/matches/:id/leaderboard` for match-specific fan rankings.
-- `POST /api/matches/:id/chat` with per-user rate limiting (5 msgs / 10s) and AI content moderation (`APPROVED` / `FLAGGED` / `REMOVED`).
-
-## Local Setup
-
-1. **Backend (`server/`)**
-   - Copy `server/.env.example` to `server/.env` and configure `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, and `AI_MODERATION_*` variables.
-   - Install dependencies & apply migrations:
-     ```bash
-     cd server
-     npm install
-     npx prisma migrate deploy
-     npm run dev
-     ```
-
-2. **Frontend (`client/`)**
+1. **Clone the repository:**
    ```bash
-   cd client
-   npm install
-   npm run dev
+   git clone https://github.com/Kavi-Sharma08/Krikbuzz.git
+   cd Krikbuzz
    ```
 
-## Running Tests
+2. **Install backend dependencies:**
+   ```bash
+   cd server
+   npm install
+   ```
 
-- **Backend:** From `server/`, run `npm run test:engine`, `npm run test:scorecard`, `npm run test:realtime`, `npm run test:auth`, `npm run test:predictions`, `npm run test:chat`, `npm run test:commentary`, `npm run test:summary`, `npm run test:ask`.
-- **Frontend:** From `client/`, run `npm test`, `npm run build`, and `npm run lint`.
+3. **Configure backend environment variables:**
+   ```bash
+   cp .env.example .env
+   ```
+   Fill in `DATABASE_URL`, `DIRECT_URL`, and `JWT_SECRET` (at least 32 characters) in `server/.env`. For AI moderation, commentary, and summaries, set `AI_MODERATION_PROVIDER` and an API key. Chat moderation fails closed with `503 MODERATION_UNAVAILABLE` when no provider is configured.
 
-## Progressive Web App (PWA) & Offline Scorecard
+4. **Apply Prisma migrations and generate Prisma Client:**
+   ```bash
+   npx prisma migrate deploy
+   npm run prisma:generate
+   ```
 
-Krikbuzz Live is an installable PWA powered by `vite-plugin-pwa` (Workbox) with safe prompt-based service worker updates.
+5. **Start the backend server:**
+   ```bash
+   npm run dev
+   ```
+   The API listens on `http://localhost:5000` by default.
 
-### Testing the PWA Locally
-Service workers run in production builds (and on `localhost` over HTTP):
+6. **Install frontend dependencies and configure environment:**
+   ```bash
+   cd ../client
+   npm install
+   cp .env.example .env
+   ```
+
+7. **Start the frontend development server:**
+   ```bash
+   npm run dev
+   ```
+   Open `http://localhost:5173`.
+
+---
+
+## Environment Variables
+
+See [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example) for full templates. These files contain placeholders only.
+
+### Backend (`server/.env`)
+
+- **Server and database:**
+  - `PORT` — API port (default `5000`).
+  - `NODE_ENV` — `development`, `test`, or `production`.
+  - `DATABASE_URL` — **Required.** Neon pooled PostgreSQL connection string.
+  - `DIRECT_URL` — **Required.** Neon direct connection string for Prisma Migrate.
+  - `TEST_DATABASE_URL` — **Optional.** Overrides `DATABASE_URL` when `NODE_ENV=test`.
+- **Authentication and CORS:**
+  - `JWT_SECRET` — **Required.** Signing secret, minimum 32 characters.
+  - `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_EXPIRES_IN` (default `15m`).
+  - `REFRESH_TOKEN_EXPIRES_DAYS` (default `30`), `REFRESH_COOKIE_NAME` (default `kb_refresh_token`).
+  - `CORS_ORIGIN` — **Required in production.** Comma-separated allowed frontend origins. Must include `https://krikbuzz-jet.vercel.app` for the production frontend and `http://localhost:5173` for local development.
+- **Rate limits:** `AUTH_RATE_LIMIT_WINDOW_MS`, `LOGIN_RATE_LIMIT_MAX`, `SIGNUP_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_MS`, `ASK_RATE_LIMIT_MAX`, `ASK_RATE_LIMIT_WINDOW_MS`.
+- **Simulator:** `SIMULATOR_ENABLED` (`true`/`false`; defaults to `true` in development and `false` in production), `SIMULATOR_INTERVAL_MS` (default `3000`).
+- **AI providers:**
+  - `AI_MODERATION_PROVIDER` — `none`, `openai`, `gemini`, or `groq` (default `none`).
+  - `AI_MODERATION_API_KEY` — Shared provider key.
+  - `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` — Optional provider-specific keys used when `AI_MODERATION_API_KEY` is empty.
+  - `AI_MODERATION_MODEL`, `AI_MODERATION_TIMEOUT_MS` (default `5000`).
+- **Commentary and summary workers:** `COMMENTARY_ENABLED`, `COMMENTARY_CONCURRENCY`, `COMMENTARY_QUEUE_CAPACITY`, `COMMENTARY_MAX_ATTEMPTS`, `COMMENTARY_RETRY_BASE_MS`.
+- **Web Push / VAPID:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Required only for browser push notifications; generate keys with `npx web-push generate-vapid-keys`.
+- **Redis Pub/Sub:** `REDIS_URL` (`redis://` or `rediss://`, optional), `REDIS_REQUIRED` (`false` by default).
+
+### Frontend (`client/.env`)
+
+- `VITE_API_BASE_URL` — Backend API base URL. Local development: `http://localhost:5000/api`. Production: `https://krikbuzz-iys4.onrender.com/api`.
+- `VITE_WS_BASE_URL` — Optional WebSocket base URL override. When omitted, it is derived from `VITE_API_BASE_URL` (`http` becomes `ws`, `https` becomes `wss`). Production example: `wss://krikbuzz-iys4.onrender.com`.
+
+---
+
+## Evaluator Login and Admin Provisioning
+
+No test accounts or default admin credentials are stored in the repository or seeded by the application.
+
+- **Fan account:** Register at `/signup` or call `POST /api/auth/signup`. New accounts always get the `FAN` role.
+- **Admin account:** Register a normal account, then promote it with the provided script:
+  ```bash
+  cd server
+  npm run admin:promote -- <user-email>
+  ```
+  This script uses the `DATABASE_URL` from `server/.env`. To promote a user on the deployed database, run it with the production database connection values in your local `server/.env` (or run it from an environment that has access to that database). Do not commit those values.
+
+---
+
+## Database Setup and Migrations
+
+- The Prisma schema is in `server/prisma/schema.prisma`.
+- Apply existing migrations with `npx prisma migrate deploy` from `server/`.
+- Generate the Prisma Client with `npm run prisma:generate`.
+- Do not use `prisma db push` for deployment. It can skip migration history and change the database outside migrations.
+- The starter demo match is created by the backend simulator on startup when the simulator is enabled, and the admin page can start or restart it.
+
+---
+
+## Available Test Commands
+
+These test scripts exist in the repository. They are documented for users and were not executed as part of this documentation update.
+
+### Backend (`server/`)
+
 ```bash
-cd client
-npm run build
-npm run preview
+npm run test:db            # Prisma schema and sequence constraint integration tests
+npm run test:engine        # MatchEngine atomic scoring, sequence, and concurrency tests
+npm run test:simulator     # MatchSimulator outcomes, innings transition, and stop tests
+npm run test:completion    # Second-innings target chase, tie, and post-completion rejection
+npm run test:restart       # Admin demo match restart, cleanup, and simulator lock tests
+npm run test:realtime      # REST and WebSocket replay, gap recovery, and isolation tests
+npm run test:load          # 50-client concurrent WebSocket load test
+npm run test:redis         # Multi-instance Redis Pub/Sub and resilience tests
+npm run test:startup       # Simulator startup configuration tests
+npm run test:auth          # Signup, login, refresh rotation, reuse detection, CSRF, RBAC
+npm run test:scorecard     # Player-aware batting, bowling, extras, and FOW tests
+npm run test:predictions   # Over prediction eligibility, locking, and settlement tests
+npm run test:chat          # Live chat, rate limit, and AI moderation tests
+npm run test:commentary    # AI commentary worker, retries, and pagination tests
+npm run test:summary       # AI innings summary generation and validation tests
+npm run test:ask           # Ask the Match grounded Q&A and refusal tests
+npm run test:notifications # Web Push VAPID, subscription, and delivery tests
+npm run test:inapp         # In-App Notification Centre pagination and WS tests
 ```
-Open the preview URL (e.g., `http://localhost:4173/matches`).
 
-### Installing the App
-- **Android / Desktop (Chrome, Edge):** Click **Install App** in the header (or the browser address-bar install icon) when prompted.
-- **iOS (Safari):** Open the site in Safari, tap the **Share** button, and select **Add to Home Screen** (`beforeinstallprompt` is not supported on iOS Safari).
+Server integration tests require PostgreSQL connection variables. Set `TEST_DATABASE_URL` or `DATABASE_URL` before running database-backed tests.
 
-### Testing Offline Scorecard Behaviour
-1. While online, open `/matches` and click into a match (e.g., India vs Australia) so its public scorecard is cached.
-2. Open browser DevTools -> **Network** -> switch throttling to **Offline** (or **Application -> Service Workers -> Offline**).
-3. Reload the match page: the app shell loads from the service worker cache and displays the last saved scorecard with an **"Offline — showing last saved score"** banner and timestamp.
-4. Opening a match ID that was never viewed online displays an explicit offline empty state.
+### Frontend (`client/`)
 
-### What Is Cached vs. Not Cached
-- **Cached:** Static app shell assets (`JS`, `CSS`, `HTML`, icons, fonts) and public match/scorecard snapshots (`localStorage`, max 10 matches, 24-hour TTL).
-- **Never Cached:** `/api/auth/*`, JWT tokens, user profiles, predictions, chat messages, Ask the Match, admin endpoints, or any non-`GET` / error responses.
-
-### Deployment Notes
-- Production PWA installation and service workers require **HTTPS**.
-- `client/vercel.json` configures SPA rewrites and `Service-Worker-Allowed: /` + `no-cache` headers for `/sw.js`.
-
-## Web Push Wicket Notifications (VAPID)
-
-Authenticated users can opt in to receive **Web Push notifications whenever a wicket falls** in a live match, even when the app is in the background or closed (subject to browser/OS push support).
-
-### Generating VAPID Keys
 ```bash
-cd server
-npx web-push generate-vapid-keys
+npm test       # Runs the Node test suites for client logic, reducers, and API helpers
+npm run lint   # ESLint check
+npm run build  # Vite production build and PWA service worker generation
 ```
-Add the generated keys to `server/.env`:
-```env
-VAPID_PUBLIC_KEY=<generated-public-key>
-VAPID_PRIVATE_KEY=<generated-private-key>
-VAPID_SUBJECT=mailto:admin@krikbuzz.live
-```
-- `VAPID_PRIVATE_KEY` stays strictly on the backend and is never exposed to the client.
-- If VAPID keys are omitted in local development, the rest of the server starts normally with wicket push disabled.
 
-### How It Works
-- **Opt-in & Storage:** Users click **Enable Wicket Notifications** on their Profile page. The browser subscribes via `PushManager.subscribe()` and saves the subscription to PostgreSQL (`PushSubscription`), keyed per `endpoint` and `userId`.
-- **Wicket Detection & Idempotency:** After `MatchEngine` commits a `BallEvent` with a non-null `dismissalType`, `notification.service.js` builds a deterministic `notificationId` (`<matchId>-<inningsId>-<seq>`) and records each `(notificationId, subscriptionId)` in `NotificationDelivery` so duplicate events/retries never re-notify the same device. Expired `404`/`410` subscriptions are automatically pruned.
-- **Service Worker:** `client/public/sw-push.js` (imported into `/sw.js`) handles `push` and `notificationclick` events, navigating safely to `/matches/:matchId`.
+---
 
-### Manual End-to-End Testing
-1. Configure valid `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env`.
-2. Start backend (`cd server && npm run dev`) and frontend (`cd client && npm run build && npm run preview` on `http://localhost:4173`, or `npm run dev` on `http://localhost:5173`).
-3. Sign in, open **Profile**, and click **Enable Wicket Notifications** (grant browser permission).
-4. Put the tab/PWA in the background and wait for or trigger a wicket delivery via the simulator; click the notification to jump directly to the match.
-5. Click **Disable Notifications** on Profile to verify unsubscription.
+## Feature Status
 
-### Limitations
-- iOS Safari supports Web Push only when the site is added to the Home Screen (iOS 16.4+).
-- Background delivery when the browser is fully closed depends on OS/browser push-service support.
+Status below reflects the code present in the repository. Tests were not run during this documentation pass.
 
-## In-App Notification Centre
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Persistent authentication and RBAC | Implemented | JWT access tokens in memory, rotating `HttpOnly` refresh cookies, `Session` model, reuse detection, CSRF checks. |
+| Live match engine and demo simulator | Implemented | Atomic sequence allocation, innings transition, target-based completion. Simulator is scoped to the demo match. |
+| WebSocket live stream and replay | Implemented | `/ws` sequence-based replay from PostgreSQL and live broadcast. |
+| Player-aware scorecards | Implemented | Batting, bowling, extras, fall of wickets, partnerships. |
+| Over predictions and leaderboard | Implemented | `0_5`, `6_10`, `11_PLUS` buckets with transactional over-end settlement. |
+| Fan chat and AI moderation | Implemented | Rate-limited chat. Requires a configured AI provider; moderation fails closed with 503 when unconfigured. |
+| AI ball commentary and innings summary | Implemented | Async workers with retries and WebSocket updates. Requires a configured AI provider. |
+| Ask the Match and Voice Ask | Implemented | Deterministic grounded Q&A; optional AI rephrasing. Browser speech support depends on the browser. |
+| PWA and offline scorecard cache | Implemented | Installable manifest, Workbox service worker, offline cache in `localStorage`. |
+| Web Push and in-app notifications | Implemented | VAPID wicket alerts plus `/ws/notifications` notification bell. Push requires VAPID keys. |
+| Redis Pub/Sub multi-instance sync | Implemented | Optional via `REDIS_URL`; single-instance mode works without Redis. Test suite includes a Redis Pub/Sub test. |
+| Admin demo match controls | Implemented | Admin-only simulate, backfill, start, and restart endpoints with `/admin` UI. |
 
-Alongside browser Web Push, Krikbuzz Live includes a persistent **In-App Notification Centre** (bell icon in the navbar) that works independently of browser notification permissions.
+---
 
-- **Database Model:** `InAppNotification` stores per-user wicket notifications with a composite uniqueness constraint (`userId + matchId + inningsId + ballEventSeq + type`) and descending `(userId, createdAt, id)` indexes.
-- **REST Endpoints (Cursor-Paginated, max `limit=20`):**
-  - `GET /api/notifications/in-app?cursor=<id>&limit=10` — returns `{ notifications, nextCursor, hasMore, unreadCount }`.
-  - `GET /api/notifications/in-app/unread-count` — returns `{ unreadCount }`.
-  - `PATCH /api/notifications/in-app/:id/read` — marks one notification read.
-  - `PATCH /api/notifications/in-app/read-all` — marks all notifications read.
-  - `DELETE /api/notifications/in-app/:id` — deletes a notification.
-- **WebSocket Delivery:** Authenticated `/ws/notifications?token=<jwt>` emits `{ type: "notification:new", data: notification }` only to the recipient user's connected tabs, prepending to the notification list and updating the unread badge in real time.
+## API and WebSocket Reference
 
-## Persistent Authentication & Notification Subscription Restoration
+| Endpoint or Stream | Method | Auth / Role | Implementation |
+| --- | --- | --- | --- |
+| `/api/health` | `GET` | Public | `server/src/routes/health.routes.js` |
+| `/api/auth/signup`, `/login` | `POST` | Public | `server/src/routes/auth.routes.js` |
+| `/api/auth/refresh`, `/logout` | `POST` | Refresh cookie / CSRF origin check | `server/src/routes/auth.routes.js` |
+| `/api/auth/logout-all`, `/me` | `POST` / `GET` | Authenticated | `server/src/routes/auth.routes.js` |
+| `/api/matches`, `/api/matches/:id`, `/:id/squad`, `/:id/scorecard`, `/:id/overs`, `/:id/balls`, `/:id/commentary`, `/:id/innings/:inningsId/summary`, `/:id/predictions/context` | `GET` | Public | `server/src/routes/match.routes.js` |
+| `/api/matches/:id/predictions` | `GET` / `POST` | `FAN` or `ADMIN` for `GET`; `FAN` only for `POST` | `server/src/routes/match.routes.js` |
+| `/api/matches/:id/leaderboard` | `GET` | `FAN` or `ADMIN` | `server/src/routes/match.routes.js` |
+| `/api/matches/:id/chat` | `GET` / `POST` | `FAN` or `ADMIN` | `server/src/routes/match.routes.js` |
+| `/api/matches/:id/ask` | `POST` | `FAN` or `ADMIN`, rate limited | `server/src/routes/match.routes.js` |
+| `/api/matches/:id/simulate`, `/restart`, `/start`, `/commentary/backfill` | `POST` | `ADMIN` | `server/src/routes/match.routes.js` |
+| `/api/notifications/vapid-public-key` | `GET` | Public | `server/src/routes/notification.routes.js` |
+| `/api/notifications/subscribe`, `/unsubscribe`, `/subscriptions`, `/in-app`, `/in-app/unread-count`, `/in-app/read-all`, `/in-app/:id/read`, `/in-app/:id` | `GET` / `POST` / `PATCH` / `DELETE` | Authenticated | `server/src/routes/notification.routes.js` |
+| `/ws?matchId=<uuid>&since=<seq>` | WebSocket | Public | `server/src/websocket/matchSocket.js` |
+| `/ws/notifications?token=<jwt>` | WebSocket | JWT and session | `server/src/websocket/matchSocket.js` |
 
-- **Server-Side Sessions (`Session` model):** Login and signup create a `Session` row in PostgreSQL storing a SHA-256 hash (`refreshTokenHash`) of a 48-byte cryptographically random refresh token, `expiresAt`, `lastUsedAt`, `revokedAt`, and optional `userAgent`.
-- **HTTP-Only Refresh Cookie:** Refresh tokens are issued exclusively via `HttpOnly` cookies scoped to `/api/auth` (`SameSite=Lax` in local dev, `SameSite=None; Secure` in production HTTPS) and are never exposed to frontend JavaScript or `localStorage`.
-- **Rotation & Reuse Detection:** `POST /api/auth/refresh` validates `Origin`/`Referer`/`Sec-Fetch-Site` for CSRF protection, atomically rotates the refresh token, and revokes all active user sessions if reuse of a revoked token is detected.
-- **In-Memory Access Tokens & Automatic Renewal:** Short-lived JWT access tokens (`15m` default, carrying `sid` for per-session revocation) stay in memory. On page load, `AuthProvider` restores the session via `POST /api/auth/refresh` while showing a resolving state; `createApiClient` shares a single in-flight refresh promise across concurrent `401` responses and retries once.
-- **Per-Device Push Subscription Restoration:** `restorePushSubscriptionState` checks browser `Notification.permission`, waits for the active Service Worker registration, compares `PushManager.getSubscription().endpoint` against `GET /api/notifications/subscriptions`, safely reconciles a valid local subscription if missing on the backend, and preserves browser push subscriptions across logout.
+WebSocket message types include `connected`, `ball`, `over_settled`, `leaderboard_updated`, `chat_message`, `commentary`, `innings_summary`, `match_completed`, `match_reset`, `notification:new`, and `error`.
 
-## Multi-Instance Real-Time Scaling (Redis Pub/Sub)
+---
 
-- **Configuration:** Set `REDIS_URL=redis://localhost:6379` (or `rediss://...` for TLS) in `server/.env`. Leave `REDIS_URL` empty for single-instance local development (`REDIS_REQUIRED=false`). Set `REDIS_REQUIRED=true` in multi-instance or production environments so startup fails fast if Redis is unreachable.
-- **Event Boundary:** Local events (`ball`, `over_settled`, `chat_message`, `commentary_ready`, `innings_summary_ready`, `user_notification`) are emitted locally and published to Redis (`krikbuzz:match:<matchId>` and `krikbuzz:notifications`) with a per-instance `sourceInstanceId`.
-- **Duplicate & Side-Effect Prevention:** Receiving instances ignore messages matching their own `sourceInstanceId` and dispatch remote events exclusively to local WebSocket listeners (never re-triggering `ball:all` background workers or duplicate DB/push writes).
-- **Durability:** PostgreSQL sequence numbers and `/ws?matchId=<id>&since=<seq>` replay remain the authoritative recovery mechanism when a client reconnects or Redis misses an event.
+## AI Usage Log
+
+AI provider configuration uses `AI_MODERATION_PROVIDER`, `AI_MODERATION_API_KEY` (or the matching `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `GROQ_API_KEY` fallback), `AI_MODERATION_MODEL`, and `AI_MODERATION_TIMEOUT_MS`.
+
+> **Provider fallback note:** The code falls back from the shared AI key to the provider-specific key only. It does not automatically fail over from one AI provider to another. If the provider is `none` or no key is present, AI features report that the provider is not configured.
+
+1. **Fan chat moderation** (`server/src/services/moderation.service.js`): Classifies incoming chat text for abuse, harassment, hate speech, threats, sexual harassment, and spam. It uses its own provider-specific REST calls. Flagged messages are stored and the API returns `422 MODERATION_BLOCKED`; only approved messages are saved as approved and published over WebSocket. With no provider configured it returns `503 MODERATION_UNAVAILABLE`.
+2. **AI ball-by-ball commentary** (`server/src/services/commentary.service.js` via `aiClient.service.js`): Background worker generates one short sentence per `BallEvent` from persisted batter, bowler, and delivery facts. Output is validated for length and no-ball contradiction. Retries use exponential backoff; permanent failures are stored as `FAILED`.
+3. **AI innings summaries** (`server/src/services/inningsSummary.service.js` via `aiClient.service.js`): Background worker generates three highlights from persisted innings statistics when an innings completes. Output must be valid JSON with three highlights; numeric claims and player names are validated against the aggregated facts.
+4. **Ask the Match** (`server/src/services/askMatch.service.js`): Questions are resolved deterministically from persisted PostgreSQL match data. Unsupported questions are refused with `supported: false`. When an AI provider is configured, the verified answer can be rephrased through `aiClient.service.js`; numeric grounding is checked and the deterministic answer is used if rephrasing fails.
+
+Normal application logic (authentication, scoring, sequence numbers, predictions, leaderboard, notifications, PWA, and WebSocket recovery) does not use AI.
+
+---
+
+## Known Limitations
+
+- **AI provider required for full AI features:** Chat moderation and AI commentary/summaries need an AI provider and key. Without keys, chat returns 503 and commentary/summary jobs fail. Ask the Match still works deterministically.
+- **Voice Ask browser support:** `SpeechRecognition` / `webkitSpeechRecognition` depends on browser support (commonly Chrome, Edge, and Safari). Firefox users can still type questions.
+- **Single-match demo scope:** The simulator and admin start/restart controls are scoped to the demo match (`00000000-0000-4000-8000-000000000001`). There is no production match creation or admin CRUD in the repository.
+- **In-app notification audience:** Current policy sends in-app wicket notifications to all registered users, not only users who enabled push or followed a match.
+- **Offline cache limits:** The browser cache stores up to 10 matches for 24 hours and keeps the last 30 balls per match.
+- **Simulator restart behavior:** The simulator does not restart automatically after the demo match completes. An admin can restart it from `/admin`.
+- **Single-process workers and queues:** Commentary and summary workers and the simulator use in-process memory. Redis Pub/Sub adds cross-instance broadcast and locks when configured, but rate-limit counters stay in process memory.
+- **Redis in tests:** The Redis Pub/Sub test uses an in-memory broker when a local Redis daemon is not available. `REDIS_REQUIRED=false` runs single-instance mode when `REDIS_URL` is unset.
+- **Competition brief:** No competition brief or requirements file is present in the repository, so requirements could only be checked against the implemented feature set and the submission checklist.
+
+---
+
+## Future Improvements
+
+- Multi-match tournament scheduling and external cricket feed ingestion.
+- Production admin match management beyond the demo match.
+- Shared rate-limit store for multi-instance deployments.
+- End-to-end browser test suite against PostgreSQL and Redis.
+- Configurable match formats beyond the current 20-over limited-overs setup.
+- Optional per-match notification subscriptions.
+
+---
+
+## License
+
+No `LICENSE` file is present in the repository. `server/package.json` declares `license: ISC`.
