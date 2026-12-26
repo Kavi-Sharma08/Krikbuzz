@@ -1,6 +1,7 @@
 import { env } from './config/env.js';
 import app from './app.js';
 import { disconnectDatabase } from './config/database.js';
+import { redisPubSub } from './config/redis.js';
 import {
   startDemoSimulator,
   stopDemoSimulator,
@@ -21,6 +22,10 @@ import { attachMatchWebSocket } from './websocket/matchSocket.js';
 
 const server = app.listen(env.PORT, () => {
   console.log(`Server listening on port ${env.PORT} (${env.NODE_ENV})`);
+  redisPubSub.connect().catch((error) => {
+    console.error(`[Redis] Fatal startup error: ${error.message}`);
+    shutdown('REDIS_STARTUP_FAILURE', 1);
+  });
   startCommentaryWorker();
   startInningsSummaryWorker();
   startNotificationListener();
@@ -58,6 +63,7 @@ async function shutdown(signal, exitCode = 0) {
     await stopInningsSummaryWorker();
     await stopNotificationListener();
     await wsServer.close();
+    await redisPubSub.close();
   } catch (error) {
     console.error('Error during shutdown cleanup:', error.message);
   }

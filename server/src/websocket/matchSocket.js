@@ -1,14 +1,7 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
-import {
-  subscribeToMatchBalls,
-  subscribeToMatchChat,
-  subscribeToMatchCommentary,
-  subscribeToMatchInningsSummaries,
-  subscribeToMatchSettlements,
-  subscribeToUserNotifications,
-} from '../events/matchEventBus.js';
+import { defaultMatchEventBus } from '../events/matchEventBus.js';
 import { BALL_EVENT_SELECT } from '../services/match.service.js';
 import { verifyAccessToken } from '../utils/jwt.js';
 
@@ -89,6 +82,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
   const maxConnections = options.maxConnections ?? 1000;
   const maxPayload = options.maxPayload ?? 16 * 1024;
   const onBeforeReplay = options.onBeforeReplay ?? null;
+  const eventBus = options.eventBus ?? defaultMatchEventBus;
 
   const wss = new WebSocketServer({ noServer: true, maxPayload });
   const clients = new Set();
@@ -216,7 +210,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     ws.on('close', () => clientEntry.cleanup());
     ws.on('error', () => clientEntry.cleanup());
 
-    unsubscribe = subscribeToUserNotifications(user.id, (notification) => {
+    unsubscribe = eventBus.subscribeToUserNotifications(user.id, (notification) => {
       if (closed) return;
       if (!sendJson(ws, { type: 'notification:new', data: notification })) {
         clientEntry.cleanup();
@@ -266,6 +260,8 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     let unsubscribeChat = null;
     let unsubscribeCommentary = null;
     let unsubscribeSummary = null;
+    let unsubscribeMatchCompleted = null;
+    let unsubscribeMatchReset = null;
 
     const clientEntry = {
       ws,
@@ -295,6 +291,14 @@ export function attachMatchWebSocket(httpServer, options = {}) {
         if (unsubscribeSummary) {
           unsubscribeSummary();
           unsubscribeSummary = null;
+        }
+        if (unsubscribeMatchCompleted) {
+          unsubscribeMatchCompleted();
+          unsubscribeMatchCompleted = null;
+        }
+        if (unsubscribeMatchReset) {
+          unsubscribeMatchReset();
+          unsubscribeMatchReset = null;
         }
         clients.delete(clientEntry);
       },
@@ -362,7 +366,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
     }
 
     // Subscribe before capturing the DB watermark so no committed event is missed.
-    unsubscribe = subscribeToMatchBalls(matchId, (event) => {
+    unsubscribe = eventBus.subscribeToMatchBalls(matchId, (event) => {
       if (state === 'CLOSED') {
         return;
       }
@@ -380,7 +384,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       enqueue(() => recoverAndDeliver(event));
     });
 
-    unsubscribeSettlement = subscribeToMatchSettlements(matchId, (settlement) => {
+    unsubscribeSettlement = eventBus.subscribeToMatchSettlements(matchId, (settlement) => {
       if (state !== 'LIVE') {
         return;
       }
@@ -400,7 +404,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       });
     });
 
-    unsubscribeChat = subscribeToMatchChat(matchId, (message) => {
+    unsubscribeChat = eventBus.subscribeToMatchChat(matchId, (message) => {
       if (state !== 'LIVE') {
         return;
       }
@@ -412,7 +416,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       });
     });
 
-    unsubscribeCommentary = subscribeToMatchCommentary(matchId, (commentary) => {
+    unsubscribeCommentary = eventBus.subscribeToMatchCommentary(matchId, (commentary) => {
       if (state === 'CLOSED') {
         return;
       }
@@ -424,7 +428,7 @@ export function attachMatchWebSocket(httpServer, options = {}) {
       });
     });
 
-    unsubscribeSummary = subscribeToMatchInningsSummaries(matchId, (summaryEvent) => {
+    unsubscribeSummary = eventBus.subscribeToMatchInningsSummaries(matchId, (summaryEvent) => {
       if (state === 'CLOSED') {
         return;
       }
@@ -438,6 +442,36 @@ export function attachMatchWebSocket(httpServer, options = {}) {
           inningsId: summaryEvent.inningsId,
           summary: summaryEvent.summary,
           generatedAt: summaryEvent.generatedAt,
+        });
+      });
+    });
+
+    unsubscribeMatchCompleted = eventBus.subscribeToMatchCompleted(matchId, (event) => {
+      if (state === 'CLOSED') {
+        return;
+      }
+      enqueue(() => {
+        if (state === 'CLOSED') {
+          return;
+        }
+        sendJson(ws, {
+          type: 'match_completed',
+          data: event,
+        });
+      });
+    });
+
+    unsubscribeMatchReset = eventBus.subscribeToMatchReset(matchId, (event) => {
+      if (state === 'CLOSED') {
+        return;
+      }
+      enqueue(() => {
+        if (state === 'CLOSED') {
+          return;
+        }
+        sendJson(ws, {
+          type: 'match_reset',
+          data: event,
         });
       });
     });

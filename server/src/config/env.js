@@ -59,6 +59,18 @@ const envSchema = z.object({
   COMMENTARY_RETRY_BASE_MS: z.coerce.number().int().min(100).default(2000),
   ASK_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
   ASK_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  REDIS_URL: z
+    .string()
+    .optional()
+    .default('')
+    .refine(
+      (val) => !val || val.startsWith('redis://') || val.startsWith('rediss://'),
+      'REDIS_URL must start with redis:// or rediss://'
+    ),
+  REDIS_REQUIRED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
   VAPID_PUBLIC_KEY: z.string().optional().default(''),
   VAPID_PRIVATE_KEY: z.string().optional().default(''),
   VAPID_SUBJECT: z
